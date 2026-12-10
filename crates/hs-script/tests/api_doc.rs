@@ -22,10 +22,15 @@ fn documented_api_exists() {
     let code = format!(
         r#"
 local spr = Sprite(8, 8)
+local layer1, cel1 = spr.layers[1], spr.cels[1]
+spr.gridBounds = Rectangle(0, 0, 4, 4)
+app.command.NewLayer{{ tilemap = true }}
+local tileset = app.activeLayer.tileset
+app.activeLayer = layer1
 local objects = {{
   ["app"] = app, ["app.fs"] = app.fs, ["app.pixelColor"] = app.pixelColor,
-  Sprite = spr, Layer = spr.layers[1], Frame = spr.frames[1], Cel = spr.cels[1],
-  Image = spr.cels[1].image, Tag = spr:newTag(1, 1), Slice = spr:newSlice(Rectangle(0, 0, 2, 2)),
+  Sprite = spr, Layer = layer1, Frame = spr.frames[1], Cel = cel1,
+  Image = cel1.image, Tileset = tileset, Tile = spr:newTile(tileset), Tag = spr:newTag(1, 1), Slice = spr:newSlice(Rectangle(0, 0, 2, 2)),
   Palette = spr.palettes[1], Selection = spr.selection, Color = Color(1, 2, 3),
   Point = Point(1, 2), Size = Size(1, 2), Rectangle = Rectangle(1, 2, 3, 4), Brush = Brush(2),
   ImageSpec = spr.spec, Version = app.version,
@@ -34,7 +39,7 @@ local missing = {{}}
 -- Fields that are legitimately nil for the objects above.
 local may_be_nil = {{
   ["Frame.previous"] = true, ["Frame.next"] = true, ["Layer.layers"] = true,
-  ["Slice.center"] = true, ["Slice.pivot"] = true, ["Color.index"] = true, ["Image.cel"] = false,
+  ["Slice.center"] = true, ["Slice.pivot"] = true, ["Color.index"] = true, ["Layer.tileset"] = true, ["Image.cel"] = false,
 }}
 local function check(object, name)
   local o = objects[object]

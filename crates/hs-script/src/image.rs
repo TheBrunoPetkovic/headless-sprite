@@ -21,6 +21,15 @@ pub enum ImgSrc {
         layer: u32,
         frame: usize,
     },
+    /// A free-standing tilemap image (`ColorMode.TILEMAP`): one 32-bit tile value per pixel,
+    /// stored as RGBA bytes (little endian).
+    Tiles(Rc<RefCell<Image>>),
+    /// The image of one tile of a tileset.
+    Tile {
+        doc: crate::doc::Doc,
+        tileset: usize,
+        index: usize,
+    },
 }
 
 #[derive(Clone)]
@@ -32,26 +41,83 @@ impl LImage {
         LImage(ImgSrc::Owned(Rc::new(RefCell::new(img))))
     }
 
+    pub fn tiles(img: Image) -> Self {
+        LImage(ImgSrc::Tiles(Rc::new(RefCell::new(img))))
+    }
+
+    /// Whether pixels are tile values (`ColorMode.TILEMAP`).
+    pub fn is_tilemap(&self) -> LResult<bool> {
+        Ok(match &self.0 {
+            ImgSrc::Tiles(_) => true,
+            ImgSrc::Cel { doc, layer, frame } => {
+                let d = doc.borrow();
+                let li = d.sprite.layer_by_id(*layer);
+                matches!(
+                    li.and_then(|li| d.sprite.cel(li, *frame))
+                        .map(|c| &c.content),
+                    Some(hs_core::CelContent::Tilemap(_))
+                )
+            }
+            _ => false,
+        })
+    }
+
     pub fn read<R>(&self, f: impl FnOnce(&Image) -> R) -> LResult<R> {
         match &self.0 {
-            ImgSrc::Owned(img) => Ok(f(&img.borrow())),
+            ImgSrc::Owned(img) | ImgSrc::Tiles(img) => Ok(f(&img.borrow())),
             ImgSrc::Cel { doc, layer, frame } => {
                 let d = doc.borrow();
                 read_cel(&d, *layer, *frame, f)
+            }
+            ImgSrc::Tile {
+                doc,
+                tileset,
+                index,
+            } => {
+                let d = doc.borrow();
+                let img = d
+                    .sprite
+                    .tilesets
+                    .get(*tileset)
+                    .and_then(|t| t.tiles.get(*index))
+                    .ok_or_else(|| rt("the tile was deleted"))?;
+                Ok(f(img))
             }
         }
     }
 
     pub fn write<R>(&self, f: impl FnOnce(&mut Image) -> R) -> LResult<R> {
         match &self.0 {
-            ImgSrc::Owned(img) => Ok(f(&mut img.borrow_mut())),
+            ImgSrc::Owned(img) | ImgSrc::Tiles(img) => Ok(f(&mut img.borrow_mut())),
             ImgSrc::Cel { doc, layer, frame } => {
                 let mut d = doc.borrow_mut();
                 let li = d
                     .sprite
                     .layer_by_id(*layer)
                     .ok_or_else(|| rt("the layer was deleted"))?;
+                if let Some(hs_core::CelContent::Tilemap(map)) =
+                    d.sprite.cel(li, *frame).map(|c| &c.content)
+                {
+                    let mut img = tiles_to_image(map);
+                    let r = f(&mut img);
+                    set_cel_tiles(&mut d.sprite, li, *frame, image_to_tiles(&img));
+                    return Ok(r);
+                }
                 d.sprite.edit_cel_image(li, *frame, f).map_err(rt)
+            }
+            ImgSrc::Tile {
+                doc,
+                tileset,
+                index,
+            } => {
+                let mut d = doc.borrow_mut();
+                let img = d
+                    .sprite
+                    .tilesets
+                    .get_mut(*tileset)
+                    .and_then(|t| t.tiles.get_mut(*index))
+                    .ok_or_else(|| rt("the tile was deleted"))?;
+                Ok(f(std::sync::Arc::make_mut(img)))
             }
         }
     }
@@ -77,7 +143,46 @@ impl LImage {
                 let d = doc.borrow();
                 Ok((d.sprite.palette.clone(), d.sprite.transparent_index))
             }
-            ImgSrc::Owned(_) => active_palette(lua),
+            ImgSrc::Tile { doc, .. } => {
+                let d = doc.borrow();
+                Ok((d.sprite.palette.clone(), d.sprite.transparent_index))
+            }
+            ImgSrc::Owned(_) | ImgSrc::Tiles(_) => active_palette(lua),
+        }
+    }
+}
+
+/// A tilemap as an image of 32-bit tile values (RGBA bytes, little endian).
+pub fn tiles_to_image(m: &hs_core::Tilemap) -> Image {
+    let data = m.tiles.iter().flat_map(|v| v.to_le_bytes()).collect();
+    Image::from_raw(m.width, m.height, ColorMode::Rgba, data)
+        .unwrap_or_else(|| Image::new(m.width, m.height, ColorMode::Rgba))
+}
+
+/// The inverse of [`tiles_to_image`].
+pub fn image_to_tiles(img: &Image) -> hs_core::Tilemap {
+    let (id, x, y, d) = hs_core::Tilemap::canonical_masks();
+    hs_core::Tilemap {
+        width: img.width,
+        height: img.height,
+        tiles: img
+            .data
+            .chunks_exact(4)
+            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect(),
+        tile_id_mask: id,
+        x_flip_mask: x,
+        y_flip_mask: y,
+        d_flip_mask: d,
+    }
+}
+
+/// Replaces the tiles of a cel (and of the cels linked to it).
+pub fn set_cel_tiles(s: &mut hs_core::Sprite, layer: usize, frame: usize, map: hs_core::Tilemap) {
+    let content = hs_core::CelContent::Tilemap(std::sync::Arc::new(map));
+    for f in s.linked_group(layer, frame) {
+        if let Some(c) = s.cels.get_mut(&(layer, f)) {
+            c.content = content.clone();
         }
     }
 }
@@ -89,7 +194,7 @@ fn read_cel<R>(d: &DocData, layer: u32, frame: usize, f: impl FnOnce(&Image) -> 
         .ok_or_else(|| rt("the layer was deleted"))?;
     match d.sprite.cel(li, frame).map(|c| &c.content) {
         Some(hs_core::CelContent::Image(img)) => Ok(f(img)),
-        Some(_) => Err(rt("tilemap cels have no image")),
+        Some(hs_core::CelContent::Tilemap(map)) => Ok(f(&tiles_to_image(map))),
         None => Err(rt("the cel was deleted")),
     }
 }
@@ -174,7 +279,13 @@ pub fn image_from_args(lua: &Lua, args: MultiValue) -> LResult<LImage> {
     let args: Vec<Value> = args.into_iter().collect();
     match args.as_slice() {
         [Value::UserData(ud)] if ud.is::<LImage>() => {
-            Ok(LImage::owned(ud.borrow::<LImage>()?.snapshot()?))
+            let src = ud.borrow::<LImage>()?.clone();
+            let img = src.snapshot()?;
+            Ok(if src.is_tilemap()? {
+                LImage::tiles(img)
+            } else {
+                LImage::owned(img)
+            })
         }
         [Value::UserData(ud), rest @ ..] if ud.is::<LSprite>() => {
             let s = ud.borrow::<LSprite>()?.clone();
@@ -217,6 +328,13 @@ pub fn image_from_args(lua: &Lua, args: MultiValue) -> LResult<LImage> {
                 || (w * h) as u64 > hs_core::MAX_CANVAS_PIXELS
             {
                 return Err(rt("Image: size out of range"));
+            }
+            if rest.first().and_then(int) == Some(4) {
+                return Ok(LImage::tiles(Image::new(
+                    w as u32,
+                    h as u32,
+                    ColorMode::Rgba,
+                )));
             }
             let mode = mode_from_value(rest.first().unwrap_or(&Value::Nil))?;
             let _ = lua;
@@ -290,7 +408,12 @@ impl UserData for LImage {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
         f.add_field_method_get("width", |_, i| i.read(|i| i.width));
         f.add_field_method_get("height", |_, i| i.read(|i| i.height));
-        f.add_field_method_get("colorMode", |_, i| i.read(|i| mode_to_lua(i.mode)));
+        f.add_field_method_get("colorMode", |_, i| {
+            if i.is_tilemap()? {
+                return Ok(4);
+            }
+            i.read(|i| mode_to_lua(i.mode))
+        });
         f.add_field_method_get("spec", |lua, i| {
             let (_, ti) = i.palette(lua)?;
             i.read(|i| Spec {
@@ -333,7 +456,7 @@ impl UserData for LImage {
                 layer: *layer,
                 frame: *frame,
             })),
-            ImgSrc::Owned(_) => Ok(None),
+            _ => Ok(None),
         });
     }
 
@@ -456,7 +579,14 @@ impl UserData for LImage {
                 )
             })
         });
-        m.add_method("clone", |_, i, ()| Ok(LImage::owned(i.snapshot()?)));
+        m.add_method("clone", |_, i, ()| {
+            let img = i.snapshot()?;
+            Ok(if i.is_tilemap()? {
+                LImage::tiles(img)
+            } else {
+                LImage::owned(img)
+            })
+        });
         m.add_method("isEmpty", |lua, i, ()| {
             let (_, ti) = i.palette(lua)?;
             i.read(|img| {

@@ -126,6 +126,28 @@ fn tag_selects_frames() {
 }
 
 #[test]
+fn tag_after_the_file_applies_to_the_next_save() {
+    // The order MCP servers use: `file --tag t --scale 2 --save-as out`.
+    let dir = tmp("tag-after");
+    let src = fixture(&dir);
+    let out = dir.join("after-{frame}.png");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        s(&src),
+        "--tag",
+        "walk",
+        "--scale",
+        "2",
+        "--save-as",
+        s(&out),
+    ]);
+    assert!(ok, "{err}");
+    assert!(!dir.join("after-0.png").exists());
+    assert_eq!(size(&dir.join("after-1.png")), (8, 8));
+    assert!(dir.join("after-2.png").exists());
+}
+
+#[test]
 fn layer_filter_and_all_layers() {
     let dir = tmp("layers");
     let src = fixture(&dir);

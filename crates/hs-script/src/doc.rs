@@ -161,7 +161,7 @@ fn color_arg(lua: &Lua, v: Value) -> LResult<Color> {
 #[derive(Clone)]
 pub struct LSprite(pub Doc);
 from_lua_clone!(
-    LSprite, LLayer, LFrame, LCel, LTag, LSlice, LPalette, LSelection
+    LSprite, LLayer, LFrame, LCel, LTag, LSlice, LPalette, LSelection, LTileset, LTile
 );
 
 /// A new sprite with one layer and an empty cel in the first frame, as Aseprite creates it.
@@ -586,29 +586,65 @@ impl UserData for LSprite {
                 Some(Value::UserData(ud)) if ud.is::<LLayer>() => ud.borrow::<LLayer>()?.id,
                 _ => return Err(rt("newCel: expected a Layer")),
             };
+            let src = match args.get(2) {
+                Some(Value::UserData(ud)) if ud.is::<LImage>() => {
+                    let i = ud.borrow::<LImage>()?.clone();
+                    let t = i.is_tilemap()?;
+                    Some((i, t))
+                }
+                _ => None,
+            };
             let mut d = s.0.borrow_mut();
             let li = d
                 .sprite
                 .layer_by_id(layer)
                 .ok_or_else(|| rt("the layer was deleted"))?;
-            if d.sprite.layers[li].kind != LayerKind::Image {
-                return Err(rt("newCel: only pixel layers have cels"));
-            }
             let frame = frame_index(args.get(1).unwrap_or(&Value::Nil), d.sprite.frames.len())?;
-            let (image, x, y) = match args.get(2) {
-                Some(Value::UserData(ud)) if ud.is::<LImage>() => {
-                    let img = ud.borrow::<LImage>()?.snapshot_in(&d)?;
-                    let p = Point::from_args(&args[3..])?;
-                    (convert_mode(img, &d.sprite), p.x, p.y)
+            let p = if src.is_some() {
+                Point::from_args(&args[3..])?
+            } else {
+                Point::default()
+            };
+            let content = match d.sprite.layers[li].kind {
+                LayerKind::Group => return Err(rt("newCel: groups have no cels")),
+                LayerKind::Tilemap { tileset } => {
+                    let map = match &src {
+                        Some((img, true)) => crate::image::image_to_tiles(&img.snapshot_in(&d)?),
+                        Some((_, false)) => {
+                            return Err(rt(
+                                "newCel: a tilemap layer needs a ColorMode.TILEMAP image",
+                            ));
+                        }
+                        None => {
+                            let ts = &d.sprite.tilesets[tileset];
+                            let cols = d.sprite.width.div_ceil(ts.tile_width.max(1));
+                            let rows = d.sprite.height.div_ceil(ts.tile_height.max(1));
+                            crate::image::image_to_tiles(&hs_core::Image::new(
+                                cols,
+                                rows,
+                                ColorMode::Rgba,
+                            ))
+                        }
+                    };
+                    CelContent::Tilemap(Arc::new(map))
                 }
-                _ => (new_cel_image(&d.sprite), 0, 0),
+                LayerKind::Image => {
+                    let image = match &src {
+                        Some((_, true)) => {
+                            return Err(rt("newCel: a tilemap image needs a tilemap layer"));
+                        }
+                        Some((img, false)) => convert_mode(img.snapshot_in(&d)?, &d.sprite),
+                        None => new_cel_image(&d.sprite),
+                    };
+                    CelContent::Image(Arc::new(image))
+                }
             };
             d.sprite.cels.insert(
                 (li, frame),
                 Cel {
-                    content: CelContent::Image(Arc::new(image)),
-                    x,
-                    y,
+                    content,
+                    x: p.x,
+                    y: p.y,
                     opacity: 255,
                     z_index: 0,
                     linked_from: None,
@@ -711,6 +747,27 @@ impl UserData for LSprite {
             }
             d.sprite.slices.remove(i);
             Ok(())
+        });
+        m.add_method("newTile", |_, s, (ts, at): (LTileset, Option<i64>)| {
+            let mut d = s.0.borrow_mut();
+            let blank = {
+                let t = d
+                    .sprite
+                    .tilesets
+                    .get(ts.index)
+                    .ok_or_else(|| rt("no such tileset"))?;
+                d.sprite.blank_image(t.tile_width, t.tile_height)
+            };
+            let tiles = &mut d.sprite.tilesets[ts.index].tiles;
+            let i = at
+                .map(|i| (i.max(1) as usize).min(tiles.len()))
+                .unwrap_or(tiles.len());
+            tiles.insert(i, Arc::new(blank));
+            Ok(LTile {
+                doc: s.0.clone(),
+                tileset: ts.index,
+                index: i,
+            })
         });
         m.add_meta_method(MetaMethod::ToString, |_, s, ()| {
             Ok(format!("Sprite({})", s.0.borrow().filename))
@@ -871,6 +928,15 @@ impl UserData for LLayer {
             let i = l.index()?;
             let group = l.doc.borrow().sprite.layers[i].is_group();
             Ok(group.then(|| layer_list(&l.doc, Some(i))))
+        });
+        f.add_field_method_get("tileset", |_, l| {
+            l.with(|layer| match layer.kind {
+                LayerKind::Tilemap { tileset } => Some(LTileset {
+                    doc: l.doc.clone(),
+                    index: tileset,
+                }),
+                _ => None,
+            })
         });
         f.add_field_method_get("stackIndex", |_, l| {
             let i = l.index()?;
@@ -1070,10 +1136,28 @@ impl UserData for LCel {
             }))
         });
         f.add_field_method_set("image", |_, c, img: LImage| {
+            let tiles = img.is_tilemap()?;
             let (l, fr) = c.key()?;
             let mut d = c.doc.borrow_mut();
-            let image = convert_mode(img.snapshot_in(&d)?, &d.sprite);
-            let image = Arc::new(image);
+            let snap = img.snapshot_in(&d)?;
+            let is_tilemap_layer = matches!(d.sprite.layers[l].kind, LayerKind::Tilemap { .. });
+            if tiles != is_tilemap_layer {
+                return Err(rt(if tiles {
+                    "a tilemap image needs a tilemap layer"
+                } else {
+                    "a tilemap layer needs a ColorMode.TILEMAP image"
+                }));
+            }
+            if tiles {
+                crate::image::set_cel_tiles(
+                    &mut d.sprite,
+                    l,
+                    fr,
+                    crate::image::image_to_tiles(&snap),
+                );
+                return Ok(());
+            }
+            let image = Arc::new(convert_mode(snap, &d.sprite));
             let group = d.sprite.linked_group(l, fr);
             for g in group {
                 if let Some(cel) = d.sprite.cels.get_mut(&(l, g)) {
@@ -1512,5 +1596,136 @@ impl UserData for LSelection {
 impl LSprite {
     pub fn from_value(v: &Value, lua: &Lua) -> LResult<LSprite> {
         LSprite::from_lua(v.clone(), lua)
+    }
+}
+
+// --- Tileset and Tile ---------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct LTileset {
+    pub doc: Doc,
+    pub index: usize,
+}
+
+impl UserData for LTileset {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("name", |_, t| {
+            Ok(t.doc
+                .borrow()
+                .sprite
+                .tilesets
+                .get(t.index)
+                .map(|x| x.name.clone())
+                .unwrap_or_default())
+        });
+        f.add_field_method_set("name", |_, t, v: String| {
+            if let Some(ts) = t.doc.borrow_mut().sprite.tilesets.get_mut(t.index) {
+                ts.name = v;
+            }
+            Ok(())
+        });
+        f.add_field_method_get("grid", |lua, t| {
+            let d = t.doc.borrow();
+            let ts = d
+                .sprite
+                .tilesets
+                .get(t.index)
+                .ok_or_else(|| rt("no such tileset"))?;
+            let g = lua.create_table()?;
+            g.set(
+                "tileSize",
+                Size {
+                    w: ts.tile_width as i32,
+                    h: ts.tile_height as i32,
+                },
+            )?;
+            g.set("origin", Point::default())?;
+            Ok(g)
+        });
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(MetaMethod::Len, |_, t, ()| {
+            Ok(t.doc
+                .borrow()
+                .sprite
+                .tilesets
+                .get(t.index)
+                .map(|x| x.tiles.len())
+                .unwrap_or(0))
+        });
+        m.add_method("tile", |_, t, i: i64| {
+            let n = t
+                .doc
+                .borrow()
+                .sprite
+                .tilesets
+                .get(t.index)
+                .map(|x| x.tiles.len())
+                .unwrap_or(0);
+            if i < 0 || i as usize >= n {
+                return Ok(None);
+            }
+            Ok(Some(LTile {
+                doc: t.doc.clone(),
+                tileset: t.index,
+                index: i as usize,
+            }))
+        });
+        m.add_method("getTile", |_, t, i: i64| {
+            let d = t.doc.borrow();
+            let img = d
+                .sprite
+                .tilesets
+                .get(t.index)
+                .and_then(|x| x.tiles.get(i.max(0) as usize))
+                .ok_or_else(|| rt(format!("tile {i} is out of range")))?;
+            Ok(LImage::owned((**img).clone()))
+        });
+    }
+}
+
+#[derive(Clone)]
+pub struct LTile {
+    pub doc: Doc,
+    pub tileset: usize,
+    pub index: usize,
+}
+
+impl UserData for LTile {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("index", |_, t| Ok(t.index));
+        f.add_field_method_get("image", |_, t| {
+            Ok(LImage(ImgSrc::Tile {
+                doc: t.doc.clone(),
+                tileset: t.tileset,
+                index: t.index,
+            }))
+        });
+        f.add_field_method_set("image", |_, t, img: LImage| {
+            let snap = img.snapshot()?;
+            let mut d = t.doc.borrow_mut();
+            let mode = d.sprite.color_mode;
+            let converted = convert_mode(snap, &d.sprite);
+            let ts = d
+                .sprite
+                .tilesets
+                .get_mut(t.tileset)
+                .ok_or_else(|| rt("no such tileset"))?;
+            if converted.width != ts.tile_width || converted.height != ts.tile_height {
+                return Err(rt(format!(
+                    "tile images must be {}×{}",
+                    ts.tile_width, ts.tile_height
+                )));
+            }
+            let _ = mode;
+            let slot = ts
+                .tiles
+                .get_mut(t.index)
+                .ok_or_else(|| rt("the tile was deleted"))?;
+            *slot = Arc::new(converted);
+            Ok(())
+        });
+        f.add_field_method_get("data", |_, _| Ok(""));
+        f.add_field_method_get("color", |_, _| Ok(Color::default()));
     }
 }

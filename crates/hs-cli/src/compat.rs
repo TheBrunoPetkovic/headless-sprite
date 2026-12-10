@@ -128,6 +128,25 @@ pub fn run(args: &[String]) -> CliResult {
             }
             "--save-as" => {
                 let out = value()?;
+                // `file --tag t --save-as out`: frame and layer options given after the last
+                // file (and not followed by another file) apply to this save.
+                if let Some(doc) = st.docs.last_mut() {
+                    let p = &mut st.pending.sel;
+                    if let Some(t) = p.tag.take() {
+                        doc.sel.tag = Some(t);
+                        doc.sel.frame_range = None;
+                    }
+                    if let Some(r) = p.frame_range.take() {
+                        doc.sel.frame_range = Some(r);
+                        doc.sel.tag = None;
+                    }
+                    if !p.layers.is_empty() {
+                        doc.sel.layers = std::mem::take(&mut p.layers);
+                    }
+                    if !p.ignore_layers.is_empty() {
+                        doc.sel.ignore_layers = std::mem::take(&mut p.ignore_layers);
+                    }
+                }
                 save_as(&st, Path::new(&out))?;
             }
             "--scale" => {

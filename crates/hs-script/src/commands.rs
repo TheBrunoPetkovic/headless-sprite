@@ -449,17 +449,33 @@ pub fn run_command(lua: &Lua, name: &str, p: Option<Table>) -> LResult<()> {
         "NewLayer" => {
             let doc = active_doc(lua)?;
             let group = b_opt(p, "group")?.unwrap_or(false);
+            let tilemap = b_opt(p, "tilemap")?.unwrap_or(false);
             let mut d = doc.borrow_mut();
             let n = d.sprite.layers.len() + 1;
             let name = s_opt(p, "name")?.unwrap_or_else(|| {
                 if group {
                     format!("Group {n}")
+                } else if tilemap {
+                    format!("Tilemap {n}")
                 } else {
                     format!("Layer {n}")
                 }
             });
             let kind = if group {
                 LayerKind::Group
+            } else if tilemap {
+                // A new tileset sized by the sprite grid; tile 0 is the empty tile.
+                let (_, _, tw, th) = d.sprite.grid;
+                let empty = d.sprite.blank_image(tw, th);
+                d.sprite.tilesets.push(hs_core::Tileset {
+                    name: String::new(),
+                    tile_width: tw,
+                    tile_height: th,
+                    tiles: vec![std::sync::Arc::new(empty)],
+                });
+                LayerKind::Tilemap {
+                    tileset: d.sprite.tilesets.len() - 1,
+                }
             } else {
                 LayerKind::Image
             };
@@ -571,8 +587,21 @@ pub fn run_command(lua: &Lua, name: &str, p: Option<Table>) -> LResult<()> {
                     let c = color_of(v_opt(p, "color")?, fg)?;
                     let px = encode(c, mode, &pal, ti);
                     let diagonal = s_opt(p, "matrix")?.as_deref() == Some("square");
+                    let inside = match s_opt(p, "place")?.as_deref() {
+                        None | Some("outside") => false,
+                        Some("inside") => true,
+                        Some(other) => {
+                            return Err(rt(format!(
+                                "Outline: place must be \"outside\" or \"inside\", not {other:?}"
+                            )));
+                        }
+                    };
                     d.sprite.edit_canvas(layer, frame, |img| {
-                        hs_draw::outline(img, &px, &transparent, diagonal);
+                        if inside {
+                            hs_draw::outline_inside(img, &px, &transparent, diagonal);
+                        } else {
+                            hs_draw::outline(img, &px, &transparent, diagonal);
+                        }
                     })
                 }
                 _ => {
@@ -584,6 +613,76 @@ pub fn run_command(lua: &Lua, name: &str, p: Option<Table>) -> LResult<()> {
                 }
             }
             .map_err(rt)?;
+            d.modified = true;
+        }
+        "HueSaturation" | "BrightnessContrast" | "ConvolutionMatrix" => {
+            use hs_draw::filters;
+            let kernel = if name == "ConvolutionMatrix" {
+                let res = s_opt(p, "fromResource")?
+                    .ok_or_else(|| rt("ConvolutionMatrix: fromResource is required"))?;
+                Some(filters::Kernel::named(&res).ok_or_else(|| {
+                    rt(format!(
+                        "ConvolutionMatrix: unknown matrix {res:?} (known: {})",
+                        filters::KERNEL_NAMES.join(", ")
+                    ))
+                })?)
+            } else {
+                None
+            };
+            let num = |k: &str| -> LResult<f32> { Ok(n_opt(p, k)?.unwrap_or(0.0) as f32) };
+            let (hue, sat, light, alpha) = (
+                num("hue")?,
+                num("saturation")?,
+                num("lightness")?,
+                num("alpha")?,
+            );
+            let (bright, contrast) = (num("brightness")?, num("contrast")?);
+            let doc = active_doc(lua)?;
+            let layer = active_layer(lua, &doc)?;
+            let frame = active_frame(lua, &doc)?;
+            let mut d = doc.borrow_mut();
+            let sel = d.selection;
+            let (mode, pal, ti) = (
+                d.sprite.color_mode,
+                d.sprite.palette.clone(),
+                d.sprite.transparent_index,
+            );
+            d.sprite
+                .edit_canvas(layer, frame, |img| {
+                    let (w, h) = (img.width, img.height);
+                    let mut px: Vec<Rgba> = (0..h)
+                        .flat_map(|y| (0..w).map(move |x| (x, y)))
+                        .map(|(x, y)| img.rgba_at(x, y, &pal, Some(ti)))
+                        .collect();
+                    let before = px.clone();
+                    let mask: Option<Vec<bool>> = sel.map(|r| {
+                        (0..h as i32)
+                            .flat_map(|y| (0..w as i32).map(move |x| (x, y)))
+                            .map(|(x, y)| x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h)
+                            .collect()
+                    });
+                    let m = mask.as_deref();
+                    match name {
+                        "HueSaturation" => {
+                            filters::hue_saturation(&mut px, m, hue, sat, light, alpha)
+                        }
+                        "BrightnessContrast" => {
+                            filters::brightness_contrast(&mut px, m, bright, contrast)
+                        }
+                        _ => {
+                            if let Some(k) = &kernel {
+                                filters::convolve(&mut px, w, h, m, k)
+                            }
+                        }
+                    }
+                    for (i, (a, b)) in before.iter().zip(&px).enumerate() {
+                        if a != b {
+                            let (x, y) = ((i as u32 % w) as i32, (i as u32 / w) as i32);
+                            hs_draw::put(img, x, y, &encode(Color::rgb(*b), mode, &pal, ti));
+                        }
+                    }
+                })
+                .map_err(rt)?;
             d.modified = true;
         }
         "ColorQuantization" => {

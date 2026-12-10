@@ -353,3 +353,104 @@ print(#calls, errors)
     assert!(total > 30);
     assert!(errors >= 15, "{out}");
 }
+
+#[test]
+fn tilemap_layers_tilesets_and_tiles() {
+    let dir = tmp("tilemap");
+    let path = dir.join("map.aseprite");
+    let code = format!(
+        r#"
+        local spr = Sprite(32, 32)
+        spr.gridBounds = Rectangle(0, 0, 8, 8)
+        app.command.NewLayer{{ tilemap = true }}
+        local map = app.activeLayer
+        map.name = "Map"
+        assert(map.isTilemap and not map.isImage)
+        local ts = map.tileset
+        assert(#ts == 1, "tile 0 is the empty tile")
+        local tile = spr:newTile(ts)
+        assert(tile.index == 1 and #ts == 2)
+        local img = tile.image:clone()
+        img:drawPixel(1, 1, Color(255, 0, 0))
+        tile.image = img
+        local tiles = Image(4, 4, ColorMode.TILEMAP)
+        assert(tiles.colorMode == ColorMode.TILEMAP)
+        tiles:putPixel(2, 1, app.pixelColor.tile(1, 0))
+        local cel = spr:newCel(map, 1, tiles, Point(0, 0))
+        assert(cel.image.width == 4 and cel.image.height == 4)
+        assert(app.pixelColor.tileI(cel.image:getPixel(2, 1)) == 1)
+        -- Editing the cel image in place writes tile values back.
+        cel.image:putPixel(0, 0, 1)
+        spr:saveAs("{}")
+        local back = app.open("{}")
+        local l = back.layers[2]
+        assert(l.isTilemap and #l.tileset == 2)
+        assert(app.pixelColor.tileI(l:cel(1).image:getPixel(0, 0)) == 1)
+        print(l.tileset:tile(1).image:getPixel(1, 1))
+        local ok = pcall(function() l:cel(1).image = Image(4, 4) end)
+        assert(not ok, "a tilemap cel needs a tilemap image")
+        "#,
+        path.display(),
+        path.display()
+    );
+    let (out, _) = lua(&code, Vec::new());
+    assert_eq!(out.trim(), "4278190335");
+    let s = hs_core::Sprite::open(&path).unwrap();
+    let flat = hs_render::render_frame(&s, 0, &hs_render::RenderOptions::default());
+    // Tile 1 is drawn at map cells (2,1) and (0,0): its red pixel lands at (17,9) and (1,1).
+    let red = hs_core::Rgba::new(255, 0, 0, 255);
+    assert_eq!(flat.get(17, 9), red);
+    assert_eq!(flat.get(1, 1), red);
+    assert_eq!(flat.get(9, 9).a, 0);
+}
+
+#[test]
+fn filters_and_inside_outline() {
+    let code = r#"
+        local spr = Sprite(8, 8)
+        local function fill()
+            local img = Image(8, 8)
+            img:drawPixel(0, 0, Color(0, 0, 0, 0))
+            for y = 2, 5 do for x = 2, 5 do img:drawPixel(x, y, Color(200, 0, 0)) end end
+            app.activeCel.image = img
+        end
+        fill()
+        app.command.Outline{ ui = false, color = Color(0, 255, 0), place = "inside", matrix = "circle" }
+        local img = app.activeCel.image
+        local function px(x, y)
+            local v = img:getPixel(x - app.activeCel.position.x, y - app.activeCel.position.y)
+            local pc = app.pixelColor
+            return pc.rgbaR(v) .. "," .. pc.rgbaG(v) .. "," .. pc.rgbaB(v)
+        end
+        print(px(2, 3), px(3, 3))
+        fill()
+        spr.selection = Selection(Rectangle(0, 0, 4, 8))
+        app.command.HueSaturation{ ui = false, hue = 120, saturation = 0, lightness = 0, alpha = 0 }
+        img = app.activeCel.image
+        print(px(3, 3), px(4, 3))
+        spr.selection:deselect()
+        app.command.BrightnessContrast{ ui = false, brightness = 100, contrast = 0 }
+        img = app.activeCel.image
+        print(px(4, 3))
+        fill()
+        app.command.ConvolutionMatrix{ ui = false, fromResource = "blur-3x3" }
+        img = app.activeCel.image
+        print(px(3, 3), px(2, 2))
+        local ok, err = pcall(function() app.command.ConvolutionMatrix{ fromResource = "nope" } end)
+        print(ok, tostring(err):find("unknown matrix") ~= nil)
+    "#;
+    let (out, _) = lua(code, Vec::new());
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines[0], "0,255,0\t200,0,0",
+        "inside outline recolors only the edge"
+    );
+    assert_eq!(
+        lines[1], "0,200,0\t200,0,0",
+        "hue shift stays inside the selection"
+    );
+    assert_eq!(lines[2], "255,255,255");
+    // A flat area stays flat under blur, and transparent neighbours don't darken the edge.
+    assert_eq!(lines[3], "200,0,0\t200,0,0");
+    assert_eq!(lines[4], "false\ttrue");
+}

@@ -6,6 +6,8 @@
 
 use hs_core::{ColorMode, Image};
 
+pub mod filters;
+
 #[inline]
 fn bpp(img: &Image) -> usize {
     img.mode.bytes_per_pixel()
@@ -297,6 +299,34 @@ pub fn outline(img: &mut Image, px: &[u8], transparent: &[u8], diagonal: bool) -
     targets.len()
 }
 
+/// Recolors the filled pixels that touch an empty pixel (an outline drawn inside the shape).
+/// Returns how many pixels changed.
+pub fn outline_inside(img: &mut Image, px: &[u8], transparent: &[u8], diagonal: bool) -> usize {
+    let (w, h) = (img.width as i32, img.height as i32);
+    let empty = |img: &Image, x: i32, y: i32| {
+        get(img, x, y).is_some_and(|p| is_empty_px(img, p, transparent))
+    };
+    let mut targets = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            if empty(img, x, y) {
+                continue;
+            }
+            let mut n = [(1, 0), (-1, 0), (0, 1), (0, -1)].to_vec();
+            if diagonal {
+                n.extend([(1, 1), (1, -1), (-1, 1), (-1, -1)]);
+            }
+            if n.iter().any(|(dx, dy)| empty(img, x + dx, y + dy)) {
+                targets.push((x, y));
+            }
+        }
+    }
+    for &(x, y) in &targets {
+        put(img, x, y, px);
+    }
+    targets.len()
+}
+
 /// Rotates an image by 90° clockwise `quarter_turns` times.
 pub fn rotate90(img: &Image, quarter_turns: u32) -> Image {
     let mut out = img.clone();
@@ -388,6 +418,9 @@ mod tests {
         let mut i = img(5, 5);
         put(&mut i, 2, 2, &R);
         assert_eq!(outline(&mut i, &[0, 0, 0, 255], &T, false), 4);
+        let mut j = i.clone();
+        // The 4 outline pixels plus the original one: the inside ring is the 4 outer pixels.
+        assert_eq!(outline_inside(&mut j, &[9, 9, 9, 255], &T, false), 4);
         assert_eq!(replace_color(&mut i, &[0, 0, 0, 255], &R), 4);
         assert_eq!(count(&i), 5);
     }

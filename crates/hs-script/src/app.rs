@@ -64,6 +64,15 @@ pub fn install(lua: &Lua) -> LResult<()> {
             ("TILEMAP", 4),
         ],
     )?;
+    constants(
+        lua,
+        "TileFlags",
+        &[
+            ("XFLIP", 0x8000_0000),
+            ("YFLIP", 0x4000_0000),
+            ("DFLIP", 0x2000_0000),
+        ],
+    )?;
     let blend_names = [
         "NORMAL",
         "MULTIPLY",
@@ -357,6 +366,20 @@ pub fn install(lua: &Lua) -> LResult<()> {
         })?,
     )?;
     pc.set("grayaV", lua.create_function(|_, v: u32| Ok(v & 0xff))?)?;
+    pc.set(
+        "tileI",
+        lua.create_function(|_, v: u32| Ok(v & 0x1fff_ffff))?,
+    )?;
+    pc.set(
+        "tileF",
+        lua.create_function(|_, v: u32| Ok(v & 0xe000_0000))?,
+    )?;
+    pc.set(
+        "tile",
+        lua.create_function(|_, (i, f): (u32, Option<u32>)| {
+            Ok((i & 0x1fff_ffff) | (f.unwrap_or(0) & 0xe000_0000))
+        })?,
+    )?;
     pc.set(
         "grayaA",
         lua.create_function(|_, v: u32| Ok((v >> 8) & 0xff))?,
