@@ -21,7 +21,7 @@ M6                                                          ██████�
 - [ ] GitHub repo *(na tebi)*
 - [x] Cargo workspace: `hs-core`, `hs-render`, `hs-export`, `hs-cli`, `tools/corpus-gen`
 - [x] Licenca MIT OR Apache-2.0, `CLEANROOM.md`, PR template s clean-room potvrdom
-- [x] CI: `cargo fmt`, `clippy -D warnings`, testovi na Linux/macOS/Windows, MSRV 1.87
+- [x] CI: `cargo fmt`, `clippy -D warnings`, testovi na Linux/macOS/Windows, MSRV 1.88 (aseprite-io koristi let chains)
 - [ ] Rezervirati ime na crates.io (kad se odluči konačno ime)
 - [x] **Spike**: `aseprite-io` učitava 32 stvarne datoteke → dependency (`docs/decisions/0001-format.md`)
 - [x] **Golden korpus v0**: 13 datoteka s izlazom iz Asepritea 1.2.25 + 19 sprajtova iz Asepriteovih testova

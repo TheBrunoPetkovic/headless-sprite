@@ -166,10 +166,8 @@ fn open(st: &mut State, file: &str) -> CliResult {
         eprintln!("hsprite: opened {file}");
     }
     if pending.list_layers {
-        for i in 0..sprite.layers.len() {
-            if !sprite.layers[i].is_group() {
-                println!("{}", sprite.layers[i].name);
-            }
+        for layer in sprite.layers.iter().filter(|l| !l.is_group()) {
+            println!("{}", layer.name);
         }
     }
     if pending.list_hierarchy {
