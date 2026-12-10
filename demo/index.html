@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>headless-sprite: Aseprite files, without Aseprite</title>
-<meta name="description" content="One small Rust binary that reads, renders, edits and exports .aseprite files. A drop-in for aseprite -b, an MCP server for AI agents, Lua scripting, Python and WebAssembly. No Aseprite install needed.">
+<title>headless-sprite: let your agents create the sprites</title>
+<meta name="description" content="A headless pixel-art engine for AI agents and scripts: draw, animate, check and export .aseprite sprites from an MCP server, the command line, Lua, Python or the browser.">
 <meta property="og:title" content="headless-sprite">
-<meta property="og:description" content="Render, script and export .aseprite files without opening Aseprite.">
+<meta property="og:description" content="Let your agents create the sprites. A headless pixel-art engine with an MCP server, CLI, Lua, Python and WebAssembly.">
 <meta property="og:image" content="https://thebrunopetkovic.github.io/headless-sprite/social.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -258,9 +258,9 @@
 </nav>
 
 <header class="hero wrap">
-  <a class="pill" href="#docs-lua"><b>New</b> Run Aseprite Lua scripts headlessly</a>
-  <h1>Aseprite files,<span>without Aseprite.</span></h1>
-  <p class="sub">One small Rust binary that reads, renders, edits and exports <em>.aseprite</em> sprites. Use it as a drop-in for <em>aseprite -b</em>, give it to your AI agent, or call it from Lua, Python and the browser.</p>
+  <a class="pill" href="#docs-agents"><b>New</b> MCP server for Claude Code, Codex and Cursor</a>
+  <h1>Let your agents<span>create the sprites.</span></h1>
+  <p class="sub">headless-sprite is a pixel-art engine for <em>AI agents</em> and scripts. They draw, animate, check and export real <em>.aseprite</em> files from an MCP server, the command line, Lua, Python or the browser. No editor window needed.</p>
   <div class="cta">
     <a class="btn btn-light" href="#install">
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -274,17 +274,17 @@
 
 <div class="showcase wrap">
   <div class="seg"><div class="seg-inner" role="tablist" aria-label="What hsprite does">
-    <button role="tab" aria-selected="true" aria-controls="v-layers" id="s-layers">Composite layers</button>
+    <button role="tab" aria-selected="true" aria-controls="v-agent" id="s-agent">Draw with agents</button>
+    <button role="tab" aria-selected="false" aria-controls="v-layers" id="s-layers" tabindex="-1">Composite layers</button>
     <button role="tab" aria-selected="false" aria-controls="v-sheet" id="s-sheet" tabindex="-1">Export sheets</button>
-    <button role="tab" aria-selected="false" aria-controls="v-agent" id="s-agent" tabindex="-1">Draw with agents</button>
     <button role="tab" aria-selected="false" aria-controls="v-lua" id="s-lua" tabindex="-1">Run Lua</button>
     <button role="tab" aria-selected="false" aria-controls="v-py" id="s-py" tabindex="-1">Python</button>
   </div></div>
 
   <div class="window">
-    <div class="titlebar"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="title" id="winTitle">campfire.aseprite</span></div>
+    <div class="titlebar"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="title" id="winTitle">claude: ~/game</span></div>
 
-    <div class="layers-pane" role="tabpanel" id="v-layers" aria-labelledby="s-layers">
+    <div class="layers-pane" role="tabpanel" id="v-layers" aria-labelledby="s-layers" hidden>
       <aside class="sidebar">
         <h4>Layers</h4>
         <div id="layerList"></div>
@@ -324,7 +324,7 @@ tags:
       </div>
     </div>
 
-    <div class="pane-grid" role="tabpanel" id="v-agent" aria-labelledby="s-agent" hidden>
+    <div class="pane-grid" role="tabpanel" id="v-agent" aria-labelledby="s-agent">
 <pre class="term"><span class="k">❯</span> <span class="w">draw a 16×16 slime with a shadow and make it bounce</span>
 
 <span class="dot">⏺</span> <span class="w">hsprite - sprite_new</span> <span class="c">(width: 16, height: 16, frames: 4)</span>
@@ -395,19 +395,19 @@ spr:saveAs(<span class="y">"coin.aseprite"</span>)</pre>
 <section id="how">
   <div class="wrap">
     <div class="split">
-      <h2>One binary.<span>Every pipeline.</span></h2>
-      <p>Tools that automate <em>.aseprite</em> files call a locally installed Aseprite in batch mode. That needs a license and an install on every machine and CI runner. <em>hsprite</em> does the same job in one small binary, and the same engine runs in your agent, your scripts and your browser.</p>
+      <h2>Agents can't click.<span>Now they don't have to.</span></h2>
+      <p>Pixel art lives in editors built for mouse and keyboard. <em>hsprite</em> gives agents and scripts the whole workflow instead: create a sprite, draw it, look at it, fix it and export it for your engine, from one small binary that runs anywhere.</p>
     </div>
     <div class="three">
       <div>
-        <h3>Drop-in for aseprite -b</h3>
-        <p>Same options, processed left to right. Sheets and JSON in Aseprite's format, PNG, GIF and APNG.</p>
-        <code>hsprite -b hero.aseprite --sheet hero.png</code>
+        <h3>An MCP server for agents</h3>
+        <p>Agents draw with text pixel maps and shapes, see what they drew, lint it and export it.</p>
+        <code>claude mcp add hsprite -- hsprite mcp</code>
       </div>
       <div>
-        <h3>An MCP server for agents</h3>
-        <p>Agents draw with text pixel maps and shapes, look at what they drew, lint it and export it.</p>
-        <code>claude mcp add hsprite -- hsprite mcp</code>
+        <h3>A CLI for pipelines</h3>
+        <p>Sprite sheets with JSON, PNG, GIF and APNG. Compatible with aseprite -b build scripts.</p>
+        <code>hsprite -b hero.aseprite --sheet hero.png</code>
       </div>
       <div>
         <h3>Lua, Python and WebAssembly</h3>
@@ -423,18 +423,28 @@ spr:saveAs(<span class="y">"coin.aseprite"</span>)</pre>
     <nav class="toc" aria-label="On this page">
       <div class="file">README.md</div>
       <ol>
-        <li><a href="#docs-cli">The command line</a></li>
         <li><a href="#docs-agents">AI agents</a></li>
+        <li><a href="#docs-cli">The command line</a></li>
         <li><a href="#docs-lua">Lua scripts</a></li>
-        <li><a href="#docs-tested">Tested against Aseprite</a></li>
+        <li><a href="#docs-tested">Pixel-exact output</a></li>
         <li><a href="#docs-robust">Hard to break</a></li>
         <li><a href="#docs-oss">Clean room, open source</a></li>
       </ol>
     </nav>
     <div class="doc">
+      <article id="docs-agents">
+        <h3>AI agents</h3>
+        <p><em>hsprite mcp</em> works with Claude Code, Codex, Cursor and Claude Desktop. Agents get tools to create sprites, draw, read pixels back as text, see a rendered preview, check their work and export it. Ask for "a 16×16 knight with a 4-frame walk cycle" and watch it happen.</p>
+<div class="block"><span class="c"># Claude Code</span>
+<span class="p">$</span> claude mcp add hsprite -- hsprite mcp
+
+<span class="c"># also expose run_lua (scripts can read and write files)</span>
+<span class="p">$</span> hsprite mcp --allow-scripts</div>
+        <p style="margin-top:16px"><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/mcp.md">Setup for every client and the pixel map format</a></p>
+      </article>
       <article id="docs-cli">
         <h3>The command line</h3>
-        <p>Every option below behaves like Aseprite's batch mode, in the same left-to-right order, so existing build scripts keep working when you swap the binary. Anything not on the list fails with a clear message.</p>
+        <p>The options follow Aseprite's batch mode, in the same left-to-right order, so build scripts written for it work too. Anything not on the list fails with a clear message.</p>
         <ul class="flags">
           <li>--save-as</li><li>--sheet</li><li>--data</li><li>--format</li><li>--sheet-type</li><li>--sheet-pack</li><li>--sheet-columns</li>
           <li>--sheet-rows</li><li>--border-padding</li><li>--shape-padding</li><li>--inner-padding</li><li>--trim</li><li>--trim-sprite</li>
@@ -445,26 +455,16 @@ spr:saveAs(<span class="y">"coin.aseprite"</span>)</pre>
           <li>--script</li><li>--script-param</li><li>--export-tileset</li>
         </ul>
       </article>
-      <article id="docs-agents">
-        <h3>AI agents</h3>
-        <p><em>hsprite mcp</em> works with Claude Code, Codex, Cursor and Claude Desktop. Agents get tools to create sprites, draw, read pixels back as text, see a rendered preview, check their work and export it.</p>
-<div class="block"><span class="c"># Claude Code</span>
-<span class="p">$</span> claude mcp add hsprite -- hsprite mcp
-
-<span class="c"># also expose run_lua (scripts can read and write files)</span>
-<span class="p">$</span> hsprite mcp --allow-scripts</div>
-        <p style="margin-top:16px"><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/mcp.md">Setup for every client and the pixel map format</a></p>
-      </article>
       <article id="docs-lua">
         <h3>Lua scripts</h3>
-        <p>Scripts written for Aseprite run as long as they stay in the headless part of its API: <em>app</em>, <em>Sprite</em>, <em>Layer</em>, <em>Cel</em>, <em>Image</em>, <em>app.useTool</em>, a set of <em>app.command</em>s, <em>json</em> and more. Tools that drive Aseprite through generated Lua can point <em>ASEPRITE_PATH</em> at hsprite.</p>
+        <p>Agents and scripts can also write Lua against the familiar Aseprite scripting API: <em>app</em>, <em>Sprite</em>, <em>Layer</em>, <em>Cel</em>, <em>Image</em>, <em>app.useTool</em>, a set of <em>app.command</em>s, <em>json</em> and more, minus everything that needs a window.</p>
 <div class="block"><span class="p">$</span> hsprite -b hero.aseprite --script-param size=32 \
     --script outline.lua --save-as hero.png</div>
         <p style="margin-top:16px"><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/lua.md">Everything that is supported</a></p>
       </article>
       <article id="docs-tested">
-        <h3>Tested against Aseprite</h3>
-        <p>Output is compared with real Aseprite output, pixel by pixel and JSON field by field.</p>
+        <h3>Pixel-exact output</h3>
+        <p>Sprites are written in the published .aseprite format, and renders are compared with Aseprite's own output, pixel by pixel and JSON field by field.</p>
 <div class="block"><span class="ok">✓</span> Aseprite 1.2.25 test files        <span class="c">every frame pixel-identical</span>
 <span class="ok">✓</span> --sheet --data, hash and array    <span class="c">sheets and JSON match</span>
 <span class="ok">✓</span> Aseprite's own 19 test sprites    <span class="c">load and render, tilemaps too</span>
@@ -488,18 +488,19 @@ test damaged_files_do_not_panic ... <span class="ok">ok</span>
 <section id="compare">
   <div class="wrap">
     <div class="split">
-      <h2>Not a replacement<span>for the editor.</span></h2>
-      <p>Aseprite is where pixel art gets made. headless-sprite is for everything around it: the build, the pipeline, the agent and the web page.</p>
+      <h2>Made for agents,<span>not instead of artists.</span></h2>
+      <p>Artists draw in Aseprite. headless-sprite is for everything that can't use an editor: agents, build pipelines, servers and web pages. Both work on the same files.</p>
     </div>
-    <div class="compare" role="table" aria-label="headless-sprite compared with the Aseprite CLI">
-      <div class="row head" role="row"><div role="columnheader">Capability</div><div role="columnheader">headless-sprite</div><div role="columnheader">Aseprite CLI</div></div>
-      <div class="row" role="row"><div role="cell">Runs without an Aseprite install or license</div><div role="cell">YES</div><div role="cell">NO</div></div>
-      <div class="row" role="row"><div role="cell">aseprite -b options and JSON format</div><div role="cell">Most</div><div role="cell">YES</div></div>
-      <div class="row" role="row"><div role="cell">MCP server for AI agents</div><div role="cell">YES</div><div role="cell">NO</div></div>
+    <div class="compare" role="table" aria-label="headless-sprite compared with Aseprite">
+      <div class="row head" role="row"><div role="columnheader">Capability</div><div role="columnheader">headless-sprite</div><div role="columnheader">Aseprite</div></div>
+      <div class="row" role="row"><div role="cell">Built for AI agents and automation</div><div role="cell">YES</div><div role="cell">NO</div></div>
+      <div class="row" role="row"><div role="cell">Batch export, sheets and JSON</div><div role="cell">YES</div><div role="cell">YES</div></div>
+      <div class="row" role="row"><div role="cell">MCP server, built in</div><div role="cell">YES</div><div role="cell">NO</div></div>
       <div class="row" role="row"><div role="cell">Runs in the browser</div><div role="cell">YES</div><div role="cell">NO</div></div>
       <div class="row" role="row"><div role="cell">Python module</div><div role="cell">YES</div><div role="cell">NO</div></div>
       <div class="row" role="row"><div role="cell">Lua scripting</div><div role="cell">Headless subset</div><div role="cell">YES</div></div>
       <div class="row" role="row"><div role="cell">Drawing by hand in an editor</div><div role="cell">NO</div><div role="cell">YES</div></div>
+      <div class="row" role="row"><div role="cell">Every editor feature</div><div role="cell">NO</div><div role="cell">YES</div></div>
     </div>
   </div>
 </section>
@@ -507,7 +508,8 @@ test damaged_files_do_not_panic ... <span class="ok">ok</span>
 <section id="faq">
   <div class="wrap faq">
     <div class="split" style="margin-bottom:28px"><h2>Questions</h2></div>
-    <details><summary>Do I need Aseprite installed?</summary><p>No. hsprite reads and writes .aseprite files itself. You still need Aseprite, or another editor, to draw by hand.</p></details>
+    <details><summary>How does an agent draw a sprite?</summary><p>Through MCP tools: it creates a sprite, draws with shapes or a text pixel map where each character is a color, asks for a rendered preview to see the result, runs lint to catch mistakes and exports PNG, GIF or a sprite sheet.</p></details>
+    <details><summary>Do I need Aseprite installed?</summary><p>No, hsprite reads and writes .aseprite files itself, following the published file format, so an artist can pick up where the agent left off.</p></details>
     <details><summary>Is the output the same as Aseprite's?</summary><p>For everything tested so far, yes: renders and sprite sheets match Aseprite's own test files pixel for pixel. Blend modes and tilemap flips are implemented and are waiting for the same comparison.</p></details>
     <details><summary>Can my existing tool use it instead of Aseprite?</summary><p>If it calls aseprite -b with supported options, or runs Lua scripts that stay in the headless API, point it at hsprite (often through ASEPRITE_PATH). Unsupported options and commands fail with a message that names them.</p></details>
     <details><summary>Which agents work with the MCP server?</summary><p>Any MCP client: Claude Code, Codex, Cursor, Claude Desktop and others. It speaks MCP over stdio.</p></details>
@@ -518,7 +520,7 @@ test damaged_files_do_not_panic ... <span class="ok">ok</span>
 
 <section class="final" id="install">
   <div class="wrap">
-    <h2>Aseprite files,<span>without Aseprite.</span></h2>
+    <h2>Let your agents<span>create the sprites.</span></h2>
     <div class="install">
       <div class="tabs" role="tablist" aria-label="Install options">
         <button role="tab" aria-selected="true" data-cmd="cargo install --git https://github.com/TheBrunoPetkovic/headless-sprite hs-cli">Cargo</button>
@@ -535,7 +537,7 @@ test damaged_files_do_not_panic ... <span class="ok">ok</span>
   <div class="wrap">
     <div>
       <a class="logo" href="./"><canvas id="logoCoin2" width="16" height="16" aria-hidden="true"></canvas>headless-sprite</a>
-      <p>Read, render, edit and export .aseprite files from code, agents and the browser.</p>
+      <p>A headless pixel-art engine for AI agents and scripts.</p>
     </div>
     <div><h4>Product</h4><ul><li><a href="#install">Install</a></li><li><a href="play/">Player</a></li><li><a href="#compare">Compare</a></li></ul></div>
     <div><h4>Docs</h4><ul>

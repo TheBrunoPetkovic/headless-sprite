@@ -3,7 +3,7 @@
 </h3>
 
 <p align="center">
-  <a href="https://thebrunopetkovic.github.io/headless-sprite/"><img src="demo/social.png" alt="headless-sprite: Aseprite files, without Aseprite" width="720"></a>
+  <a href="https://thebrunopetkovic.github.io/headless-sprite/"><img src="demo/social.png" alt="headless-sprite: let your agents create the sprites" width="720"></a>
 </p>
 
 <p align="center">
@@ -18,15 +18,16 @@
 
 # headless-sprite
 
-**Read, render, edit and export `.aseprite` files without Aseprite.** One small Rust binary,
-`hsprite`, that you can call from build scripts, CI, AI agents, Lua, Python or the browser.
+**Let your agents create the sprites.** headless-sprite is a pixel-art engine for AI agents and
+scripts: they draw, animate, check and export real `.aseprite` files without an editor window.
+One small Rust binary, `hsprite`.
 
-- **Drop-in for `aseprite -b`.** Same options, processed left to right. Sprite sheets and JSON in
-  Aseprite's format, PNG/GIF/APNG, layers, tags, slices, palettes, color modes.
-- **MCP server for AI agents.** Agents draw with text pixel maps and shapes, look at the result,
-  lint it and export it. `claude mcp add hsprite -- hsprite mcp`
-- **Aseprite's Lua API.** `--script` runs scripts written for Aseprite (`app`, `Sprite`, `Layer`,
-  `Cel`, `Image`, `app.useTool`, `app.command`, `json`, …).
+- **MCP server for AI agents.** Agents draw with text pixel maps and shapes, look at a rendered
+  preview, lint their work and export it. `claude mcp add hsprite -- hsprite mcp`
+- **CLI for pipelines.** Sprite sheets with JSON, PNG, GIF and APNG, layers, tags, slices,
+  palettes and color modes. Compatible with `aseprite -b` build scripts.
+- **Lua scripting.** `--script` runs Lua written against the familiar Aseprite scripting API
+  (`app`, `Sprite`, `Layer`, `Cel`, `Image`, `app.useTool`, `app.command`, `json`, …).
 - **Python and WebAssembly.** `import headless_sprite`, or render sprites in the browser with no
   server. [The website](https://thebrunopetkovic.github.io/headless-sprite/) runs on it.
 
@@ -35,10 +36,10 @@
 
 ## Why
 
-Tools that automate `.aseprite` files (game asset pipelines, the many pixel-art MCP servers)
-shell out to a locally installed Aseprite in batch mode. That needs a license and an install on
-every machine and CI runner, and it cannot run in a browser. `hsprite` does the same job in a
-single binary that runs anywhere.
+Pixel art lives in editors made for a mouse and a keyboard. Agents and build scripts have neither.
+`hsprite` gives them the whole workflow (create, draw, look, fix, export) from a binary that runs
+anywhere: your laptop, a CI runner, a server, or a browser tab. The files stay standard
+`.aseprite` files, so an artist can pick up where the agent left off.
 
 ## Install
 
@@ -48,6 +49,20 @@ cargo install --git https://github.com/TheBrunoPetkovic/headless-sprite hs-cli
 
 This needs a [Rust toolchain](https://rustup.rs) and installs the `hsprite` command. Pre-built
 binaries, `pip install` and npm packages are planned.
+
+## AI agents (MCP)
+
+```sh
+claude mcp add hsprite -- hsprite mcp                    # Claude Code
+hsprite mcp --allow-scripts                              # also expose run_lua
+```
+
+Tools: `sprite_new`, `sprite_open`, `sprite_save`, `layer_add`, `layer_set`, `frame_add`,
+`frame_set`, `tag_set`, `draw_pixel_map`, `get_pixel_map`, `draw_shapes`, `palette_set`,
+`color_mode_set`, `render_preview` (returns an image), `export`, `lint`, `diff`, `run_lua`.
+Setup for Codex, Cursor and Claude Desktop is in [docs/mcp.md](docs/mcp.md).
+
+<img src="docs/demo/slime.gif" alt="A slime drawn and animated through the MCP tools" width="128">
 
 ## Command line
 
@@ -78,20 +93,6 @@ hsprite -b hero.aseprite --script-param size=32 --script outline.lua --save-as o
 Options that are not implemented fail with a clear message; `hsprite --help` lists everything.
 </details>
 
-## AI agents (MCP)
-
-```sh
-claude mcp add hsprite -- hsprite mcp                    # Claude Code
-hsprite mcp --allow-scripts                              # also expose run_lua
-```
-
-Tools: `sprite_new`, `sprite_open`, `sprite_save`, `layer_add`, `layer_set`, `frame_add`,
-`frame_set`, `tag_set`, `draw_pixel_map`, `get_pixel_map`, `draw_shapes`, `palette_set`,
-`color_mode_set`, `render_preview` (returns an image), `export`, `lint`, `diff`, `run_lua`.
-Setup for Codex, Cursor and Claude Desktop is in [docs/mcp.md](docs/mcp.md).
-
-<img src="docs/demo/slime.gif" alt="A slime drawn and animated through the MCP tools" width="128">
-
 ## Lua, Python, browser
 
 ```lua
@@ -101,8 +102,8 @@ app.useTool{ tool="filled_ellipse", color=Color(247, 196, 54), points={ Point(2,
 spr:saveAs("coin.aseprite")
 ```
 
-Existing tools that drive Aseprite through Lua can point `ASEPRITE_PATH` at `hsprite`, as long as
-their scripts stay within [the supported API](docs/lua.md).
+Tools that generate Aseprite Lua can point `ASEPRITE_PATH` at `hsprite`, as long as their scripts
+stay within [the supported API](docs/lua.md).
 
 ```python
 import headless_sprite as hs                     # crates/hs-py, built with maturin
