@@ -40,7 +40,11 @@ The text layout is also the same, apart from the intended differences below.
 | A trimmed empty frame becomes 1×1 | **verify** |
 | `packed` layout | positions differ from Aseprite by design; consumers read them from the JSON |
 
+| `--split-grid`: one item per grid cell, named `… [n]` | **verify** |
+| `--trim-by-grid`: opaque bounds grown outward to grid lines | **verify** |
+| `--tagname-format` expands `{title}` and `{tag}` | **verify** |
+| GIF/APNG play a tag in its direction (reverse, ping-pong) | **verify** |
+
 ## Not done yet
 
-`--trim-by-grid`, `--split-grid`, `--tagname-format`, `--export-tileset`, indexed PNG output,
-`--preview`.
+`--export-tileset`, indexed PNG output, `--preview`.

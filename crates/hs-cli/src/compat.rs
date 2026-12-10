@@ -9,11 +9,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use hs_core::{LayerKind, Sprite};
+use hs_core::{AniDir, LayerKind, Sprite};
 use hs_export::{
     DataFormat, FilenameContext, JsonMeta, Rect, SheetItem, SheetOptions, SheetType, build_sheet,
-    expand_template, json_layers, json_slices, json_tags, sequence_path, write_gif, write_json,
-    write_png,
+    expand_template, json_layers, json_slices, json_tags, sequence_path, write_apng, write_gif,
+    write_json, write_png,
 };
 use hs_render::{RenderOptions, RgbaImage, layer_is_rendered, render_frame};
 
@@ -27,6 +27,7 @@ struct Pending {
     split_layers: bool,
     split_tags: bool,
     split_slices: bool,
+    split_grid: bool,
     crop: Option<Rect>,
     slice: Option<String>,
     list_layers: bool,
@@ -42,6 +43,7 @@ struct Doc {
     split_layers: bool,
     split_tags: bool,
     split_slices: bool,
+    split_grid: bool,
     crop: Option<Rect>,
     slice: Option<String>,
     scale: f64,
@@ -54,6 +56,8 @@ struct Global {
     verbose: bool,
     trim: bool,
     trim_sprite: bool,
+    trim_by_grid: bool,
+    tagname_format: Option<String>,
     sheet: Option<PathBuf>,
     /// `Some("")` writes the JSON to stdout.
     data: Option<String>,
@@ -75,9 +79,6 @@ struct State {
 
 /// Options that exist in Aseprite but are not implemented yet, with their milestone.
 const LATER: &[(&str, &str)] = &[
-    ("--trim-by-grid", "M2"),
-    ("--split-grid", "M2"),
-    ("--tagname-format", "M2"),
     ("--palette", "M3"),
     ("--color-mode", "M3"),
     ("--dithering-algorithm", "M3"),
@@ -143,6 +144,7 @@ pub fn run(args: &[String]) -> CliResult {
             "--split-layers" => p.split_layers = true,
             "--split-tags" => p.split_tags = true,
             "--split-slices" => p.split_slices = true,
+            "--split-grid" => p.split_grid = true,
             "--tag" | "--frame-tag" => p.sel.tag = Some(value()?),
             "--frame-range" => p.sel.frame_range = Some(parse_range(&value()?)?),
             "--oneframe" => p.sel.one_frame = true,
@@ -172,6 +174,8 @@ pub fn run(args: &[String]) -> CliResult {
             "--filename-format" => g.filename_format = Some(value()?),
             "--trim" => g.trim = true,
             "--trim-sprite" => g.trim_sprite = true,
+            "--trim-by-grid" => g.trim_by_grid = true,
+            "--tagname-format" => g.tagname_format = Some(value()?),
             "--sheet" => g.sheet = Some(PathBuf::from(value()?)),
             "--data" => g.data = Some(value()?),
             "--format" => {
@@ -292,6 +296,7 @@ fn open(st: &mut State, file: &str) -> CliResult {
         split_layers: p.split_layers,
         split_tags: p.split_tags,
         split_slices: p.split_slices,
+        split_grid: p.split_grid,
         crop: p.crop,
         slice: p.slice,
         scale: 1.0,
@@ -306,6 +311,8 @@ struct Item {
     layer: Option<usize>,
     tag: Option<usize>,
     slice: Option<String>,
+    /// Grid cell index (`--split-grid`).
+    cell: Option<usize>,
     duration: u32,
     /// Index of this item's (layer, tag, slice) group, for GIFs and sequence numbering.
     group: usize,
@@ -386,20 +393,32 @@ fn doc_items(doc: &Doc, splits: Splits, ignore_empty: bool) -> CliResult<Vec<Ite
                     } else if let Some(r) = doc.crop {
                         img = img.crop(r.x, r.y, r.w, r.h);
                     }
-                    if ignore_empty && img.is_empty() {
-                        continue;
+                    let pieces: Vec<(Option<usize>, RgbaImage)> = if doc.split_grid {
+                        grid_cells(sprite, &img)
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, c)| (Some(i), c))
+                            .collect()
+                    } else {
+                        vec![(None, img)]
+                    };
+                    for (cell, img) in pieces {
+                        if ignore_empty && img.is_empty() {
+                            continue;
+                        }
+                        items.push(Item {
+                            image: img.scale(doc.scale),
+                            frame: f,
+                            layer: *layer,
+                            tag: *tag,
+                            slice: if splits.slices { slice.clone() } else { None },
+                            cell,
+                            duration: sprite.frames[f].duration_ms,
+                            group,
+                            index_in_group,
+                        });
+                        index_in_group += 1;
                     }
-                    items.push(Item {
-                        image: img.scale(doc.scale),
-                        frame: f,
-                        layer: *layer,
-                        tag: *tag,
-                        slice: if splits.slices { slice.clone() } else { None },
-                        duration: sprite.frames[f].duration_ms,
-                        group,
-                        index_in_group,
-                    });
-                    index_in_group += 1;
                 }
                 group += 1;
             }
@@ -451,6 +470,63 @@ fn union_bounds(items: &[Item]) -> Option<Rect> {
     })
 }
 
+/// Cells of the sprite grid that lie inside the canvas, row by row.
+fn grid_cells(sprite: &Sprite, img: &RgbaImage) -> Vec<RgbaImage> {
+    let (gx, gy, gw, gh) = sprite.grid;
+    let (gw, gh) = (gw.max(1) as i32, gh.max(1) as i32);
+    let start = |off: i32, step: i32| {
+        off.rem_euclid(step) - if off.rem_euclid(step) > 0 { step } else { 0 }
+    };
+    let mut out = Vec::new();
+    let mut y = start(gy, gh);
+    while y < img.height as i32 {
+        let mut x = start(gx, gw);
+        while x < img.width as i32 {
+            out.push(img.crop(x, y, gw as u32, gh as u32));
+            x += gw;
+        }
+        y += gh;
+    }
+    out
+}
+
+/// Opaque bounds of `img`, grown outward to the sprite grid (`--trim-by-grid`).
+fn grid_bounds(sprite: &Sprite, img: &RgbaImage) -> Option<Rect> {
+    let (x, y, w, h) = img.opaque_bounds()?;
+    let (gx, gy, gw, gh) = sprite.grid;
+    let (gw, gh) = (gw.max(1) as i32, gh.max(1) as i32);
+    let snap_down = |v: i32, off: i32, step: i32| off + (v - off).div_euclid(step) * step;
+    let snap_up = |v: i32, off: i32, step: i32| off + (v - off + step - 1).div_euclid(step) * step;
+    let x0 = snap_down(x as i32, gx, gw).max(0);
+    let y0 = snap_down(y as i32, gy, gh).max(0);
+    let x1 = snap_up((x + w) as i32, gx, gw).min(img.width as i32);
+    let y1 = snap_up((y + h) as i32, gy, gh).min(img.height as i32);
+    Some(Rect {
+        x: x0,
+        y: y0,
+        w: (x1 - x0) as u32,
+        h: (y1 - y0) as u32,
+    })
+}
+
+/// Output path, frames with durations, and the tag of one animation.
+type AnimGroup = (PathBuf, Vec<(RgbaImage, u32)>, Option<usize>);
+
+/// Playback order of `n` frames for an animation in direction `dir` (one loop).
+fn playback_order(n: usize, dir: AniDir) -> Vec<usize> {
+    let fwd: Vec<usize> = (0..n).collect();
+    let rev: Vec<usize> = (0..n).rev().collect();
+    let inner = |v: &[usize]| v[1..v.len().saturating_sub(1)].to_vec();
+    match dir {
+        AniDir::Forward => fwd,
+        AniDir::Reverse => rev,
+        AniDir::PingPong if n > 2 => [fwd.clone(), inner(&rev)].concat(),
+        AniDir::PingPongReverse if n > 2 => [rev.clone(), inner(&fwd)].concat(),
+        AniDir::PingPong => fwd,
+        AniDir::PingPongReverse => rev,
+    }
+}
+
 fn save_as(st: &State, out: &Path) -> CliResult {
     let doc = st
         .docs
@@ -461,7 +537,7 @@ fn save_as(st: &State, out: &Path) -> CliResult {
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "png" | "gif" => save_images(st, doc, out, ext == "gif"),
+        "png" | "gif" | "apng" => save_images(st, doc, out, &ext),
         "aseprite" | "ase" => {
             let unchanged = doc.scale == 1.0
                 && doc.sel.layers.is_empty()
@@ -481,12 +557,13 @@ fn save_as(st: &State, out: &Path) -> CliResult {
             Ok(())
         }
         other => Err(CliError::usage(format!(
-            "cannot save as '.{other}' (supported now: .png, .gif, .aseprite)"
+            "cannot save as '.{other}' (supported now: .png, .gif, .apng, .aseprite)"
         ))),
     }
 }
 
-fn save_images(st: &State, doc: &Doc, out: &Path, gif: bool) -> CliResult {
+fn save_images(st: &State, doc: &Doc, out: &Path, ext: &str) -> CliResult {
+    let animated = ext == "gif" || ext == "apng";
     let out_str = out.to_string_lossy().into_owned();
     let template =
         st.g.filename_format
@@ -512,6 +589,13 @@ fn save_images(st: &State, doc: &Doc, out: &Path, gif: bool) -> CliResult {
             }
         }
     }
+    if st.g.trim_by_grid {
+        for it in &mut items {
+            if let Some(r) = grid_bounds(&doc.sprite, &it.image) {
+                it.image = it.image.crop(r.x, r.y, r.w, r.h);
+            }
+        }
+    }
 
     let has_placeholders = template.contains('{');
     let group_sizes = items.iter().fold(BTreeMap::new(), |mut m, it| {
@@ -524,7 +608,7 @@ fn save_images(st: &State, doc: &Doc, out: &Path, gif: bool) -> CliResult {
         if has_placeholders {
             return PathBuf::from(expand_template(&template, &ctx));
         }
-        let many = group_sizes[&it.group] > 1 && !gif;
+        let many = group_sizes[&it.group] > 1 && !animated;
         let stem = out.file_stem().unwrap_or_default().to_string_lossy();
         let ext = out.extension().unwrap_or_default().to_string_lossy();
         let mut name = stem.to_string();
@@ -554,17 +638,28 @@ fn save_images(st: &State, doc: &Doc, out: &Path, gif: bool) -> CliResult {
         out.with_file_name(format!("{name}.{ext}"))
     };
 
-    if gif {
-        let mut groups: BTreeMap<usize, (PathBuf, Vec<(RgbaImage, u32)>)> = BTreeMap::new();
+    if animated {
+        let mut groups: BTreeMap<usize, AnimGroup> = BTreeMap::new();
         for it in items {
             let path = path_for(&it);
             groups
                 .entry(it.group)
-                .or_insert_with(|| (path, Vec::new()))
+                .or_insert_with(|| (path, Vec::new(), it.tag))
                 .1
                 .push((it.image, it.duration));
         }
-        for (_, (path, frames)) in groups {
+        let selected_tag = doc.sel.tag.as_ref().and_then(|n| doc.sprite.find_tag(n));
+        for (_, (path, frames, tag)) in groups {
+            // Animations play in the tag's direction.
+            // TODO(corpus): confirm that Aseprite applies the direction to GIF export.
+            let dir = tag
+                .map(|t| doc.sprite.tags[t].direction)
+                .or(selected_tag.map(|t| t.direction))
+                .unwrap_or_default();
+            let frames: Vec<_> = playback_order(frames.len(), dir)
+                .into_iter()
+                .map(|i| frames[i].clone())
+                .collect();
             if st.g.verbose {
                 eprintln!("hsprite: writing {}", path.display());
             }
@@ -575,7 +670,11 @@ fn save_images(st: &State, doc: &Doc, out: &Path, gif: bool) -> CliResult {
                 .into_iter()
                 .map(|(img, d)| (img.crop(0, 0, w, h), d))
                 .collect();
-            write_gif(&frames, &path)?;
+            if ext == "gif" {
+                write_gif(&frames, &path)?;
+            } else {
+                write_apng(&frames, &path)?;
+            }
         }
         return Ok(());
     }
@@ -604,6 +703,10 @@ fn default_frame_name(doc: &Doc, it: &Item, splits: Splits, many_frames: bool) -
     }
     if many_frames {
         fmt.push_str(" {frame}");
+    }
+    // TODO(corpus): confirm how Aseprite names --split-grid cells.
+    if let Some(cell) = it.cell {
+        fmt.push_str(&format!(" [{cell}]"));
     }
     fmt.push_str(".{extension}");
     expand_template(&fmt, &context(doc, it, None))
@@ -639,6 +742,14 @@ fn export_sheet(st: &State) -> CliResult {
             .collect();
         if g.list_tags {
             for mut t in json_tags(&doc.sprite, 0) {
+                if let Some(fmt) = &g.tagname_format {
+                    let ctx = FilenameContext {
+                        source: doc.path.clone(),
+                        tag: Some(t.name.clone()),
+                        ..Default::default()
+                    };
+                    t.name = expand_template(fmt, &ctx);
+                }
                 let inside: Vec<usize> = positions
                     .iter()
                     .enumerate()
@@ -668,8 +779,13 @@ fn export_sheet(st: &State) -> CliResult {
                 None => default_frame_name(doc, &it, splits, many_frames),
             };
             let canvas = (it.image.width, it.image.height);
+            let grid_rect = if g.trim_by_grid {
+                grid_bounds(&doc.sprite, &it.image)
+            } else {
+                None
+            };
             let mut item = SheetItem::new(it.image, filename, it.duration);
-            if let Some(r) = trim_rect {
+            if let Some(r) = trim_rect.or(grid_rect) {
                 item.image = item.image.crop(r.x, r.y, r.w, r.h);
                 item.canvas = Some(((r.x, r.y), canvas));
             }
@@ -731,6 +847,33 @@ mod tests {
             split_option("file.aseprite"),
             ("file.aseprite".into(), None)
         );
+    }
+
+    #[test]
+    fn playback_orders() {
+        assert_eq!(playback_order(4, AniDir::Reverse), vec![3, 2, 1, 0]);
+        assert_eq!(playback_order(4, AniDir::PingPong), vec![0, 1, 2, 3, 2, 1]);
+        assert_eq!(playback_order(3, AniDir::PingPongReverse), vec![2, 1, 0, 1]);
+        assert_eq!(playback_order(2, AniDir::PingPong), vec![0, 1]);
+    }
+
+    #[test]
+    fn grid_snapping() {
+        let mut s = Sprite::new(32, 32, hs_core::ColorMode::Rgba);
+        s.grid = (0, 0, 8, 8);
+        let mut img = RgbaImage::new(32, 32);
+        img.put(9, 3, hs_core::Rgba::new(1, 1, 1, 255));
+        img.put(17, 12, hs_core::Rgba::new(1, 1, 1, 255));
+        assert_eq!(
+            grid_bounds(&s, &img).unwrap(),
+            Rect {
+                x: 8,
+                y: 0,
+                w: 16,
+                h: 16
+            }
+        );
+        assert_eq!(grid_cells(&s, &img).len(), 16);
     }
 
     #[test]

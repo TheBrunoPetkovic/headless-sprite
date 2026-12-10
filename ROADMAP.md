@@ -54,11 +54,11 @@ M6                                                          ██████�
 - [x] `--data` u `json-hash` i `json-array`, polja identična Asepriteovim (frames, meta, frameTags, layers, slices) — potvrđeno na 1.2.25 korpusu
 - [x] Padding (`--border/shape/inner-padding`), `--extrude`, `--merge-duplicates`, `--ignore-empty`
 - [x] `--trim`, `--trim-sprite`, `--crop`, `--slice`
-- [ ] `--trim-by-grid`
+- [x] `--trim-by-grid`
 - [x] `--split-layers`, `--split-tags`, `--split-slices`, `--filename-format`
-- [ ] `--split-grid`, `--tagname-format`
+- [x] `--split-grid`, `--tagname-format`
 - [x] GIF izvoz animacije (trajanje po frameu)
-- [ ] APNG; GIF poštuje smjer taga (reverse/ping-pong)
+- [x] APNG (`.apng`); GIF/APNG poštuju smjer taga (reverse/ping-pong)
 - [x] `hsprite sheet` podnaredba (prijateljskije opcije, isti engine)
 - [ ] Potvrditi layout opcije na golden korpusu (`regen.sh` → `expected/layout`)
 - [ ] Benchmark vs `aseprite -b`, Docker image (`FROM scratch`), Homebrew tap, prebuilt binaryji (cargo-dist)

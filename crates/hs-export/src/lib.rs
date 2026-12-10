@@ -13,7 +13,7 @@ pub use json::{
     DataFormat, JsonLayer, JsonMeta, JsonSlice, JsonSliceKey, JsonTag, blend_mode_json_name,
     json_layers, json_slices, json_tags, write_json,
 };
-pub use png_io::{encode_png, read_png, write_png};
+pub use png_io::{encode_png, read_png, write_apng, write_png};
 pub use sheet::{PlacedFrame, Rect, Sheet, SheetItem, SheetOptions, SheetType, build_sheet};
 
 /// Errors produced while exporting.

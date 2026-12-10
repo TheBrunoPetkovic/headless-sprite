@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use hs_core::Sprite;
-use hs_export::{FilenameContext, expand_template, write_png};
+use hs_export::{FilenameContext, expand_template, write_apng, write_gif, write_png};
 use hs_render::render_frame;
 
 use crate::select::{Selection, parse_scale};
@@ -61,6 +61,34 @@ pub fn run(args: &[String]) -> CliResult {
         }
         vec![f]
     };
+
+    let ext = out
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext == "gif" || ext == "apng" {
+        // Animated output: every selected frame (all of them unless --frame was given).
+        let frames = if frame.is_some() && !all_frames {
+            frames
+        } else {
+            sel.frames(&sprite)?
+        };
+        let anim: Vec<_> = frames
+            .iter()
+            .map(|&f| {
+                (
+                    render_frame(&sprite, f, &opts).scale(scale),
+                    sprite.frames[f].duration_ms,
+                )
+            })
+            .collect();
+        if ext == "gif" {
+            write_gif(&anim, &out)?;
+        } else {
+            write_apng(&anim, &out)?;
+        }
+        return Ok(());
+    }
 
     for &f in &frames {
         let img = render_frame(&sprite, f, &opts).scale(scale);

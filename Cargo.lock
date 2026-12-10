@@ -89,6 +89,7 @@ dependencies = [
  "hs-core",
  "hs-export",
  "hs-render",
+ "png",
  "serde_json",
 ]
 

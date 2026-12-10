@@ -90,3 +90,53 @@ mod tests {
         assert_eq!(back, img);
     }
 }
+
+/// Writes frames (all the same size) with per-frame durations in milliseconds as a looping
+/// animated PNG (APNG). Unlike GIF, colors and alpha are kept exactly.
+pub fn write_apng(frames: &[(RgbaImage, u32)], path: &Path) -> Result<(), ExportError> {
+    let io_err = |source| ExportError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    let png_err = |e: png::EncodingError| ExportError::Png(e.to_string());
+    let Some((first, _)) = frames.first() else {
+        return Err(ExportError::Png("no frames to write".into()));
+    };
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(io_err)?;
+    }
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, first.width, first.height);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_animated(frames.len() as u32, 0).map_err(png_err)?;
+        let mut writer = enc.write_header().map_err(png_err)?;
+        for (img, duration) in frames {
+            let ms = u16::try_from(*duration).unwrap_or(u16::MAX);
+            writer.set_frame_delay(ms, 1000).map_err(png_err)?;
+            writer.write_image_data(&img.data).map_err(png_err)?;
+        }
+        writer.finish().map_err(png_err)?;
+    }
+    std::fs::write(path, out).map_err(io_err)
+}
+
+#[cfg(test)]
+mod apng_tests {
+    use super::*;
+
+    #[test]
+    fn apng_has_all_frames() {
+        let a = RgbaImage::new(2, 2);
+        let mut b = RgbaImage::new(2, 2);
+        b.put(1, 1, hs_core::Rgba::new(1, 2, 3, 200));
+        let path = std::env::temp_dir().join(format!("hs-apng-{}.png", std::process::id()));
+        write_apng(&[(a, 100), (b, 50)], &path).unwrap();
+        let dec = png::Decoder::new(std::io::Cursor::new(std::fs::read(&path).unwrap()));
+        let reader = dec.read_info().unwrap();
+        let ctl = reader.info().animation_control.unwrap();
+        assert_eq!(ctl.num_frames, 2);
+        let _ = std::fs::remove_file(path);
+    }
+}

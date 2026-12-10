@@ -159,6 +159,8 @@ pub struct Sprite {
     /// Palette index treated as transparent in non-background layers (indexed sprites only).
     pub transparent_index: u8,
     pub pixel_ratio: (u8, u8),
+    /// Grid: x, y offset and cell width, height.
+    pub grid: (i32, i32, u32, u32),
     pub layers: Vec<Layer>,
     pub frames: Vec<Frame>,
     pub tags: Vec<Tag>,
@@ -182,6 +184,7 @@ impl Sprite {
             palette: Vec::new(),
             transparent_index: 0,
             pixel_ratio: (1, 1),
+            grid: (0, 0, 16, 16),
             layers: Vec::new(),
             frames: vec![Frame { duration_ms: 100 }],
             tags: Vec::new(),

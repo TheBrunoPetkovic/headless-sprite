@@ -192,6 +192,15 @@ impl Sprite {
             palette,
             transparent_index: file.transparent_index(),
             pixel_ratio: file.pixel_ratio(),
+            grid: {
+                let g = file.grid();
+                let (w, h) = if g.width == 0 || g.height == 0 {
+                    (16, 16)
+                } else {
+                    (g.width as u32, g.height as u32)
+                };
+                (g.x as i32, g.y as i32, w, h)
+            },
             layers,
             frames,
             tags,

@@ -542,3 +542,71 @@ fn trim_sprite_reports_offset() {
     assert_eq!(f["sourceSize"], serde_json::json!({"w": 4, "h": 4}));
     assert_eq!(f["frame"]["w"], 3);
 }
+
+#[test]
+fn apng_and_gif_from_render() {
+    let dir = tmp("anim");
+    let src = fixture(&dir);
+    for name in ["a.apng", "a.gif"] {
+        let out = dir.join(name);
+        let (ok, _, err) = hsprite(&["render", s(&src), "-o", s(&out)]);
+        assert!(ok, "{err}");
+        assert!(std::fs::metadata(&out).unwrap().len() > 30);
+    }
+    let out = dir.join("c.apng");
+    let (ok, _, err) = hsprite(&["-b", s(&src), "--save-as", s(&out)]);
+    assert!(ok, "{err}");
+    let dec = png::Decoder::new(std::io::Cursor::new(std::fs::read(&out).unwrap()));
+    assert_eq!(
+        dec.read_info()
+            .unwrap()
+            .info()
+            .animation_control
+            .unwrap()
+            .num_frames,
+        3
+    );
+}
+
+#[test]
+fn tagname_format_and_trim_by_grid() {
+    let dir = tmp("tagname");
+    let src = fixture(&dir);
+    let data = dir.join("d.json");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--list-tags",
+        "--layer",
+        "top",
+        s(&src),
+        "--data",
+        s(&data),
+        "--tagname-format",
+        "{title}/{tag}",
+        "--trim-by-grid",
+    ]);
+    assert!(ok, "{err}");
+    let v = json(&data);
+    assert_eq!(v["meta"]["frameTags"][0]["name"], "hero/walk");
+    // Grid is 16x16 and the sprite is 4x4: grid trimming keeps the whole canvas.
+    assert_eq!(v["frames"]["hero 0.aseprite"]["frame"]["w"], 4);
+}
+
+#[test]
+fn split_grid_cells() {
+    let dir = tmp("grid");
+    let src = fixture(&dir);
+    let data = dir.join("g.json");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--oneframe",
+        "--split-grid",
+        s(&src),
+        "--data",
+        s(&data),
+    ]);
+    assert!(ok, "{err}");
+    let v = json(&data);
+    // One 16x16 grid cell covers the 4x4 sprite.
+    assert_eq!(v["frames"].as_object().unwrap().len(), 1);
+}
