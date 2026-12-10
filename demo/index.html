@@ -573,7 +573,7 @@ function toast(msg) {
 
 // Star count (best effort).
 fetch("https://api.github.com/repos/TheBrunoPetkovic/headless-sprite").then((r) => r.ok ? r.json() : null).then((j) => {
-  if (j && typeof j.stargazers_count === "number") $("stars").textContent = j.stargazers_count.toLocaleString();
+  if (j && j.stargazers_count > 0) $("stars").textContent = j.stargazers_count.toLocaleString();
 }).catch(() => {});
 
 // --- tabs ------------------------------------------------------------------------------
