@@ -592,6 +592,19 @@ impl UserData for Brush {
         f.add_field_method_get("size", |_, b| Ok(b.size));
         f.add_field_method_get("type", |_, b| Ok(b.kind));
         f.add_field_method_get("angle", |_, b| Ok(b.angle));
+        // The API docs don't say whether these can be set; scripts in the wild set them.
+        f.add_field_method_set("size", |_, b, v: i64| {
+            b.size = v.clamp(1, 256) as u32;
+            Ok(())
+        });
+        f.add_field_method_set("type", |_, b, v: i64| {
+            b.kind = v;
+            Ok(())
+        });
+        f.add_field_method_set("angle", |_, b, v: i64| {
+            b.angle = v;
+            Ok(())
+        });
     }
 }
 

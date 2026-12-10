@@ -13,6 +13,7 @@ hs-core.workspace = true
 hs-render.workspace = true
 png.workspace = true
 gif.workspace = true
+jpeg-encoder.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 

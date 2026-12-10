@@ -23,6 +23,7 @@ hs-cli = { path = "crates/hs-cli", version = "0.0.1" }
 aseprite-io = "0.2"
 png = "0.18"
 gif = "0.14"
+jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 serde_json = "1"
 thiserror = "2"
 

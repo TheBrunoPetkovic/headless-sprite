@@ -810,3 +810,15 @@ fn export_tileset_sheet_and_files() {
     assert!(!ok);
     assert!(err.contains("tilemap"), "{err}");
 }
+
+#[test]
+fn save_as_jpeg_sequence() {
+    let dir = tmp("jpeg");
+    let src = fixture(&dir);
+    let out = dir.join("out.jpg");
+    let (ok, _, err) = hsprite(&["-b", s(&src), "--save-as", s(&out)]);
+    assert!(ok, "{err}");
+    let bytes = std::fs::read(dir.join("out1.jpg")).unwrap();
+    assert_eq!(&bytes[..2], &[0xff, 0xd8]);
+    assert!(dir.join("out3.jpg").exists());
+}

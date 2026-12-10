@@ -95,8 +95,9 @@ Other commands raise `app.command.X is not supported by hsprite yet`.
 
 * Saving (`saveAs`, `SaveFile…`) to `.png`, `.gif` or `.apng` goes through the same exporter as
   `--save-as`, and `ExportSpriteSheet` through `--sheet`, so file names and JSON match the CLI.
-* Cels are trimmed to their visible pixels when a sprite is saved, as Aseprite stores them; use
-  `cel.position` when reading pixels back.
+* Cels are trimmed to their visible pixels when a sprite is saved; use `cel.position` when
+  reading pixels back. Fully transparent cels are kept (see ADR 0005).
+* `Brush` fields (`size`, `type`, `angle`) can be set.
 * `app.version` reports `1.3.0` (the API level hsprite follows) and `app.apiVersion` 25.
 * `app.transaction` just runs the function; there is no undo.
 * `HueSaturation`, `BrightnessContrast` and `ConvolutionMatrix` use our own formulas and

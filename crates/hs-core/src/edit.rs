@@ -448,8 +448,10 @@ impl Sprite {
         Ok(r)
     }
 
-    /// Shrinks every image cel to the bounds of its visible pixels and drops empty cels,
-    /// as Aseprite stores them.
+    /// Shrinks every image cel to the bounds of its visible pixels before saving.
+    ///
+    /// Fully transparent cels are kept unchanged: scripts written for Aseprite expect the empty
+    /// cel of a new sprite to still be there after saving and reopening (see ADR 0005).
     pub fn trim_cels(&mut self) {
         let transparent = self.transparent_pixel();
         let keys: Vec<_> = self.cels.keys().copied().collect();
@@ -464,16 +466,7 @@ impl Sprite {
                 continue;
             };
             match visible_bounds(img, &transparent) {
-                None => {
-                    // Keep cels that other cels link to.
-                    let linked = self
-                        .cels
-                        .iter()
-                        .any(|((l, _), c)| *l == key.0 && c.linked_from == Some(key.1));
-                    if !linked {
-                        self.cels.remove(&key);
-                    }
-                }
+                None => {}
                 Some((x, y, w, h)) if (x, y, w, h) != (0, 0, img.width, img.height) => {
                     let cropped = crop(img, x as i32, y as i32, w, h, &transparent);
                     let (cx, cy) = (cel.x + x as i32, cel.y + y as i32);
@@ -897,7 +890,7 @@ mod tests {
         assert_eq!((img.width, img.height), (1, 1));
         s.canvas_cel_mut(2, 0).unwrap();
         s.trim_cels();
-        assert!(s.cel(2, 0).is_none(), "empty cel removed");
+        assert!(s.cel(2, 0).is_some(), "empty cels are kept");
     }
 
     #[test]

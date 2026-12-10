@@ -742,7 +742,7 @@ fn save_as(st: &State, out: &Path) -> CliResult {
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "png" | "gif" | "apng" => save_images(st, doc, out, &ext),
+        "png" | "gif" | "apng" | "jpg" | "jpeg" => save_images(st, doc, out, &ext),
         "aseprite" | "ase" => {
             if doc.scale == 1.0 && !doc.modified {
                 // Unchanged: keep the original bytes exactly.
@@ -758,7 +758,7 @@ fn save_as(st: &State, out: &Path) -> CliResult {
             Ok(())
         }
         other => Err(CliError::usage(format!(
-            "cannot save as '.{other}' (supported now: .png, .gif, .apng, .aseprite)"
+            "cannot save as '.{other}' (supported now: .png, .gif, .apng, .jpg, .aseprite)"
         ))),
     }
 }
@@ -885,7 +885,11 @@ fn save_images(st: &State, doc: &Doc, out: &Path, ext: &str) -> CliResult {
         if st.g.verbose {
             eprintln!("hsprite: writing {}", path.display());
         }
-        write_sprite_png(&doc.sprite, &it.image, &path)?;
+        if ext == "png" {
+            write_sprite_png(&doc.sprite, &it.image, &path)?;
+        } else {
+            hs_export::write_jpeg(&it.image, &path)?;
+        }
     }
     Ok(())
 }

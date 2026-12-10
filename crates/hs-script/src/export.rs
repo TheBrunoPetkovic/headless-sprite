@@ -8,7 +8,8 @@ use mlua::Result as LResult;
 
 use crate::types::rt;
 
-/// Saves rendered frames: `.gif`, `.apng`, or `.png` (one file per frame when there are several).
+/// Saves rendered frames: `.gif`, `.apng`, or `.png`/`.jpg` (one file per frame when there are
+/// several).
 pub fn save_images(s: &Sprite, path: &str) -> LResult<()> {
     let frames: Vec<_> = (0..s.frames.len())
         .map(|f| {
@@ -26,14 +27,16 @@ pub fn save_images(s: &Sprite, path: &str) -> LResult<()> {
     match ext.as_str() {
         "gif" => hs_export::write_gif(&frames, p).map_err(rt),
         "apng" => hs_export::write_apng(&frames, p).map_err(rt),
-        "png" => {
+        "png" | "jpg" | "jpeg" => {
             for (i, (img, _)) in frames.iter().enumerate() {
                 let out = if frames.len() == 1 {
                     p.to_path_buf()
                 } else {
                     hs_export::sequence_path(p, i)
                 };
-                let bytes = if s.color_mode == ColorMode::Indexed && !s.palette.is_empty() {
+                let bytes = if ext != "png" {
+                    hs_export::encode_jpeg(img, hs_export::JPEG_QUALITY)
+                } else if s.color_mode == ColorMode::Indexed && !s.palette.is_empty() {
                     hs_export::encode_png_indexed(img, &s.palette, s.transparent_index)
                 } else {
                     hs_export::encode_png(img)
