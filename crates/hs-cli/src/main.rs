@@ -60,6 +60,7 @@ USAGE:
     hsprite render <file> -o <out.png> [--frame N | --all-frames] [--scale F]
                    [--layer NAME]... [--ignore-layer NAME]... [--all-layers]
     hsprite sheet <files>... -o <sheet.png> [--data <json>] [...]   (see `hsprite sheet --help`)
+    hsprite mcp                              MCP server on stdin/stdout (for AI agents)
     hsprite [-b] [OPTIONS] [FILES]...        (aseprite -b compatible)
 
 ASEPRITE-COMPATIBLE OPTIONS (implemented so far):
@@ -70,6 +71,7 @@ ASEPRITE-COMPATIBLE OPTIONS (implemented so far):
     --split-layers              Each visible layer separately
     --split-tags                Each tag separately
     --split-slices              Each slice separately
+    --split-grid                Each grid cell separately
     --tag <name>                Only the frames of this tag
     --frame-range <from,to>     Only frames from..to (0-based, inclusive)
     --crop <x,y,w,h>            Only this rectangle
@@ -78,8 +80,12 @@ ASEPRITE-COMPATIBLE OPTIONS (implemented so far):
     --list-layers | --list-layer-hierarchy | --list-tags | --list-slices
                                 Print them (or add them to --data)
   After a file:
-    --save-as <file>            Save the last sprite: .png (one per frame), .gif, unchanged .aseprite
+    --save-as <file>            Save the last sprite: .png (one per frame), .gif, .apng, .aseprite
     --scale <factor>            Resize the sprites opened so far (nearest neighbour)
+    --palette <file>            Replace the palette of the last sprite (.gpl .pal .hex .png .aseprite)
+    --color-mode rgb|grayscale|indexed
+                                Convert the sprites opened so far
+    --dithering-algorithm none|ordered   --dithering-matrix bayer8x8|bayer4x4|bayer2x2
   Anywhere:
     --sheet <file.png>          Put every opened sprite into one sprite sheet
     --data <file.json>          Sheet data in Aseprite's JSON layout (empty value = stdout)
@@ -89,12 +95,14 @@ ASEPRITE-COMPATIBLE OPTIONS (implemented so far):
     --border-padding|--shape-padding|--inner-padding <px>
     --trim | --trim-sprite | --extrude | --merge-duplicates | --ignore-empty
     --filename-format <fmt>     {title} {layer} {group} {tag} {slice} {frame} {tagframe} ...
+    --tagname-format <fmt>      Tag names in the JSON data
+    --trim-by-grid              Trim to whole grid cells
     -b, --batch                 Accepted for compatibility (hsprite never opens a window)
     -v, --verbose               Print what is being done
     --version                   Print version
     -h, -?, --help              Print this help
 
-Scripts (--script) and color conversion (--color-mode, --palette) arrive in later milestones.
+Scripts (--script) arrive in a later milestone.
 ";
 
 fn main() -> ExitCode {
@@ -107,6 +115,7 @@ fn main() -> ExitCode {
         Some("info") => info::run(&args[1..]),
         Some("render") => render_cmd::run(&args[1..]),
         Some("sheet") => sheet_cmd::run(&args[1..]),
+        Some("mcp") => hs_mcp::serve_stdio().map_err(|e| CliError::runtime(e.to_string())),
         Some("help") => {
             print!("{HELP}");
             Ok(())

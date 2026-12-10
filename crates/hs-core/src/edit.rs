@@ -368,10 +368,15 @@ impl Sprite {
                 Some((x, y, w, h)) if (x, y, w, h) != (0, 0, img.width, img.height) => {
                     let cropped = crop(img, x as i32, y as i32, w, h, &transparent);
                     let (cx, cy) = (cel.x + x as i32, cel.y + y as i32);
-                    let cel = self.cels.get_mut(&key).expect("exists");
-                    cel.content = CelContent::Image(Arc::new(cropped));
-                    cel.x = cx;
-                    cel.y = cy;
+                    let content = CelContent::Image(Arc::new(cropped));
+                    // Linked cels share content and position with their source.
+                    for (k, cel) in self.cels.iter_mut() {
+                        if *k == key || (k.0 == key.0 && cel.linked_from == Some(key.1)) {
+                            cel.content = content.clone();
+                            cel.x = cx;
+                            cel.y = cy;
+                        }
+                    }
                 }
                 Some(_) => {}
             }

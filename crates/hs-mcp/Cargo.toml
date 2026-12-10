@@ -1,0 +1,27 @@
+[package]
+name = "hs-mcp"
+description = "MCP server for headless-sprite: lets AI agents create, draw, inspect and export pixel art."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+hs-core.workspace = true
+hs-render.workspace = true
+hs-export.workspace = true
+hs-draw.workspace = true
+serde_json.workspace = true
+serde = { version = "1", features = ["derive"] }
+schemars = "1"
+base64 = "0.22"
+rmcp = { version = "3.13", default-features = false, features = ["server", "macros", "transport-io", "schemars"] }
+tokio = { version = "1", features = ["rt", "io-std"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "io-util"] }
+
+[lints]
+workspace = true

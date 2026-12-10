@@ -16,6 +16,7 @@ path = "src/main.rs"
 hs-core.workspace = true
 hs-render.workspace = true
 hs-export.workspace = true
+hs-mcp.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

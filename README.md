@@ -5,7 +5,7 @@ exports them — as a single small Rust binary (`hsprite`), with no Aseprite ins
 An MCP server for AI agents and a Lua scripting subset are on the roadmap.
 
 > **Status: early development.** Reading, rendering, PNG/GIF/APNG export, sprite sheets with
-> Aseprite-compatible JSON, writing `.aseprite`, palettes and color-mode conversion work.
+> Aseprite-compatible JSON, writing `.aseprite`, palettes, color-mode conversion and an MCP server work.
 > See [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md).
 
 ## Why
@@ -48,6 +48,18 @@ Implemented `aseprite -b` options: `--save-as` (PNG, GIF, APNG, `.aseprite`), `-
 `--list-layer-hierarchy`, `--list-tags`, `--list-slices`. Options that are not implemented yet
 fail with a clear message that names the milestone (`hsprite --help` lists everything).
 
+## For AI agents (MCP)
+
+```sh
+claude mcp add hsprite -- hsprite mcp
+```
+
+`hsprite mcp` gives agents tools to create sprites, draw with text pixel maps and shapes, look at
+the result (`render_preview` returns an image), lint, diff and export sheets/GIFs/`.aseprite`.
+See [docs/mcp.md](docs/mcp.md).
+
+![A slime drawn and animated through the MCP tools](docs/demo/slime.gif)
+
 ## Compatibility
 
 Rendering is checked against output from real Aseprite (see [corpus/README.md](corpus/README.md)):
@@ -68,6 +80,7 @@ Rendering is checked against output from real Aseprite (see [corpus/README.md](c
 |---|---|
 | `hs-core` | Document model (`Sprite`, layers, frames, cels, tags, slices, tilesets), edits, palettes and color modes; reads and writes files via [`aseprite-io`](https://crates.io/crates/aseprite-io) |
 | `hs-draw` | Drawing: pixels, lines, rectangles, ellipses, bucket fill, outline, replace color, rotation |
+| `hs-mcp` | MCP server (`hsprite mcp`) |
 | `hs-render` | Deterministic CPU compositor: 19 blend modes, opacity, groups, z-index, indexed color, tilemaps |
 | `hs-export` | PNG and GIF, sprite-sheet layout, Aseprite-format JSON, file-name templates; golden tests |
 | `hs-cli` | The `hsprite` binary |

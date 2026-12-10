@@ -83,11 +83,12 @@ This Week in Rust, Show HN.
 
 ## M4 — MCP server → **v0.2** (tjedni 7–8)
 
-- [ ] `hsprite mcp` (rmcp, stdio) s alatima iz PLAN.md §6
-- [ ] Format pixel mape (znakovna mreža + legenda) — dokumentiran, isti za čitanje i pisanje
-- [ ] `render_preview` vraća sliku; `lint` i `diff` za samoprovjeru agenta
-- [ ] Upute za Claude Code / Codex / Cursor (`claude mcp add hsprite -- hsprite mcp`)
-- [ ] Demo: agent nacrta i animira lika u 16×16 → GIF u README
+- [x] `hsprite mcp` (rmcp, stdio) s alatima iz PLAN.md §6 (bez `run_lua` — dolazi s M5)
+- [x] Format pixel mape (znakovna mreža + legenda) — dokumentiran u `docs/mcp.md`, isti za čitanje i pisanje
+- [x] `render_preview` vraća sliku; `lint` i `diff` za samoprovjeru agenta
+- [x] Upute za Claude Code / Codex / Cursor (`claude mcp add hsprite -- hsprite mcp`)
+- [x] Demo: skripta preko MCP-a nacrta i animira lika u 16×16 → GIF u README (`examples/mcp-demo.py`)
+- [ ] Demo s pravim agentom (snimka) i objava u MCP registre
 
 **Izlaz:** demo radi end-to-end na čistom stroju bez Asepritea.
 **Release v0.2** — "Pixel art for AI agents, zero installs". Objava + prijava u MCP registre i awesome-mcp liste.
