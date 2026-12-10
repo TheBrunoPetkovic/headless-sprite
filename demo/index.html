@@ -228,7 +228,7 @@ async function load(bytes, filename) {
   const total = frames.reduce((a, b) => a + b, 0);
   $("facts").innerHTML = [
     ["file", filename], ["size", `${info.width} × ${info.height}`], ["mode", info.colorMode],
-    ["frames", `${frames.length} (${total} ms)`], ["palette", `${info.paletteSize} colors`],
+    ["frames", `${frames.length} (${total} ms)`], ["palette", info.paletteSize ? `${info.paletteSize} colors` : "–"],
     ["slices", info.slices.length ? info.slices.join(", ") : "–"],
   ].map(([k, v]) => `<dt>${k}</dt><dd>${String(v).replace(/</g, "&lt;")}</dd>`).join("");
   $("layers").innerHTML = info.layers.map(l =>

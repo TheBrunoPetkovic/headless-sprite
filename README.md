@@ -9,6 +9,9 @@ An MCP server for AI agents and a Lua scripting subset are on the roadmap.
 > Lua scripts (Aseprite API subset), Python and WebAssembly bindings work. Not released yet.
 > See [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md).
 
+**[Try it in the browser →](https://thebrunopetkovic.github.io/headless-sprite/)** Open, play and export `.aseprite`
+files with the WebAssembly build; nothing is uploaded.
+
 ## Why
 
 Every tool that automates `.aseprite` files today — game build pipelines and the many pixel-art
