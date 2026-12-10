@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>headless-sprite: Aseprite files from code, agents and the browser</title>
+<title>headless-sprite: Aseprite files, without Aseprite</title>
 <meta name="description" content="One small Rust binary that reads, renders, edits and exports .aseprite files. A drop-in for aseprite -b, an MCP server for AI agents, Lua scripting, Python and WebAssembly. No Aseprite install needed.">
 <meta property="og:title" content="headless-sprite">
 <meta property="og:description" content="Render, script and export .aseprite files without opening Aseprite.">
@@ -11,285 +11,343 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root {
-    --sky: #262a86;
-    --sky-deep: #1d2069;
-    --sky-line: #3b40a8;
-    --check-a: #2d3294;
-    --check-b: #262a86;
-    --chalk: #f4f1ff;
-    --mist: #b3b6ee;
-    --flame: #ffb432;
-    --flame-ink: #2a1600;
-    --ember: #ff7a3d;
-    --sans: "Bricolage Grotesque", system-ui, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --bg: #0a0a0b;
+    --panel: #111113;
+    --line: #232326;
+    --line-2: #2e2e33;
+    --text: #ededef;
+    --muted: #8b8b94;
+    --dim: #5e5e66;
+    --accent: #ff9f2e;
+    --green: #3ecf6e;
+    --blue: #5b8cff;
+    --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-  body {
-    margin: 0; background: var(--sky); color: var(--chalk);
-    font: 400 18px/1.55 var(--sans); font-optical-sizing: auto;
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: var(--flame); text-underline-offset: 3px; }
-  a:focus-visible, button:focus-visible, [tabindex]:focus-visible {
-    outline: 3px solid var(--flame); outline-offset: 3px; border-radius: 4px;
-  }
-  code, pre, kbd { font-family: var(--mono); }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  code, pre { font-family: var(--mono); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
 
-  /* Transparency checkerboard: the canvas every pixel artist knows. */
-  .checker {
-    background: repeating-conic-gradient(var(--check-a) 0 25%, var(--check-b) 0 50%) 0 0 / 24px 24px;
-  }
+  /* Nav */
+  .nav { position: sticky; top: 0; z-index: 20; background: rgba(10,10,11,0.82);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .nav .wrap { display: flex; align-items: center; gap: 32px; height: 62px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; letter-spacing: -0.01em; }
+  .logo canvas { width: 22px; height: 22px; image-rendering: pixelated; }
+  .nav-links { display: flex; gap: 26px; font-size: 14.5px; }
+  .nav-links a { color: var(--muted); text-decoration: none; }
+  .nav-links a:hover { color: var(--text); }
+  .nav-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .gh-link { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); text-decoration: none; font-size: 14px; }
+  .gh-link:hover { color: var(--text); }
+  .gh-link svg { width: 17px; height: 17px; }
 
-  /* Top bar */
-  .bar { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
-  .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px;
-    color: var(--chalk); text-decoration: none; letter-spacing: -0.01em; }
-  .brand canvas { width: 32px; height: 32px; image-rendering: pixelated; }
-  .bar nav { display: flex; gap: 24px; font-size: 16px; }
-  .bar nav a { color: var(--mist); text-decoration: none; }
-  .bar nav a:hover { color: var(--chalk); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px;
+    border-radius: 10px; font: 500 15px var(--sans); text-decoration: none; cursor: pointer; border: 1px solid transparent; white-space: nowrap; }
+  .btn-sm { height: 34px; padding: 0 14px; font-size: 14px; border-radius: 8px; }
+  .btn-light { background: #f4f4f5; color: #0a0a0b; }
+  .btn-light:hover { background: #fff; }
+  .btn-dark { background: transparent; color: var(--text); border-color: var(--line-2); }
+  .btn-dark:hover { border-color: #45454c; background: var(--panel); }
+  .btn svg { width: 17px; height: 17px; }
 
   /* Hero */
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px;
-    align-items: center; padding: 40px 0 88px; }
-  h1 { font-weight: 800; font-size: clamp(48px, 7.4vw, 104px); line-height: 0.92;
-    letter-spacing: -0.045em; margin: 0 0 28px; font-variation-settings: "opsz" 96; }
-  h1 .dot { color: var(--flame); }
-  .lede { font-size: 21px; line-height: 1.5; color: var(--mist); max-width: 34ch; margin: 0 0 32px; }
-  .lede strong { color: var(--chalk); font-weight: 600; }
-  .actions { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 28px; }
-  .btn { display: inline-flex; align-items: center; gap: 10px; font: 600 17px var(--sans);
-    padding: 13px 22px; border-radius: 6px; text-decoration: none; cursor: pointer;
-    border: 2px solid transparent; }
-  .btn-primary { background: var(--flame); color: var(--flame-ink);
-    box-shadow: 0 4px 0 #b86f00; }
-  .btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #b86f00; }
-  .btn-ghost { color: var(--chalk); border-color: var(--sky-line); background: transparent; }
-  .btn-ghost:hover { border-color: var(--mist); }
-  .install { display: flex; align-items: center; gap: 12px; font: 14px var(--mono); max-width: 100%;
-    background: var(--sky-deep); padding: 10px 10px 10px 14px; border-radius: 6px; color: var(--mist); }
-  .install span { color: var(--chalk); white-space: nowrap; overflow-x: auto; scrollbar-width: none; flex: 1; }
-  .install span::-webkit-scrollbar { display: none; }
-  .install button { font: 600 13px var(--sans); background: var(--sky-line); color: var(--chalk);
-    border: 0; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  .hero { text-align: center; padding: 76px 0 44px; }
+  .pill { display: inline-flex; align-items: center; gap: 10px; padding: 5px 14px 5px 6px; border: 1px solid var(--line-2);
+    border-radius: 999px; font-size: 14px; color: var(--muted); text-decoration: none; margin-bottom: 30px; }
+  .pill b { font-weight: 500; font-size: 12.5px; color: #ffd8a8; background: rgba(255,159,46,0.14); padding: 2px 9px; border-radius: 999px; }
+  .pill:hover { border-color: #45454c; color: var(--text); }
+  h1 { font-weight: 400; font-size: clamp(46px, 7.6vw, 96px); line-height: 1; letter-spacing: -0.045em; margin: 0 0 26px; }
+  h1 span, h2 span { display: block; color: #6c6c75; }
+  .sub { font-size: clamp(17px, 1.6vw, 20px); color: var(--muted); max-width: 640px; margin: 0 auto 34px; line-height: 1.55; }
+  .sub em { color: var(--text); font-style: normal; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .fine { margin: 16px 0 0; color: var(--dim); font-size: 14px; }
+  .fine a { color: var(--muted); text-decoration: none; }
+  .fine a:hover { color: var(--text); }
 
-  /* The layered campfire */
-  .hero > * { min-width: 0; }
-  .stage { position: relative; overflow-x: clip; padding: 0 4px; }
-  .scene { position: relative; aspect-ratio: 1; width: 100%; max-width: 540px; margin-left: auto;
-    perspective: 1600px; border-radius: 8px; }
-  .scene.dropping { outline: 3px dashed var(--flame); outline-offset: 6px; }
-  .stack { position: absolute; inset: 0; transform-style: preserve-3d;
-    transition: transform 700ms cubic-bezier(.2,.8,.2,1); }
-  .stack canvas { position: absolute; inset: 0; width: 100%; height: 100%;
-    image-rendering: pixelated; image-rendering: crisp-edges;
-    transition: transform 700ms cubic-bezier(.2,.8,.2,1), opacity 300ms; }
-  .stack .layer { opacity: 0; }
-  .stack .layer-tag { position: absolute; left: 100%; top: 50%; white-space: nowrap; margin-left: 18px;
-    font: 600 15px var(--sans); color: var(--chalk); opacity: 0; transition: opacity 300ms;
-    transform: translateY(-50%); pointer-events: none; }
-  .stack .layer-tag small { display: block; font-weight: 400; color: var(--mist); font-size: 13px; }
-  .scene.exploded .stack { transform: rotateX(58deg) rotateZ(-38deg) scale(0.74) translateY(-8%); }
+  /* Showcase */
+  .showcase { padding: 28px 0 96px; }
+  .seg { display: flex; justify-content: center; margin-bottom: 20px; }
+  .seg-inner { display: inline-flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .seg button { font: 500 14px var(--sans); color: var(--muted); background: transparent; border: 0; padding: 8px 14px;
+    border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-selected="true"] { background: #232327; color: var(--text); }
+  .window { border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); overflow: hidden;
+    box-shadow: 0 40px 120px -40px rgba(255,159,46,0.12), 0 30px 80px -30px rgba(0,0,0,0.9); }
+  .titlebar { display: flex; align-items: center; gap: 14px; height: 42px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #0e0e10; }
+  .lights { display: flex; gap: 7px; }
+  .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+  .titlebar .title { font: 13px var(--mono); color: var(--muted); }
+  .pane-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 500px; }
+  .pane-grid[hidden] { display: none; }
+  .term { padding: 22px 24px; font: 13.5px/1.75 var(--mono); color: #c9c9cf; border-right: 1px solid var(--line); overflow: auto; white-space: pre-wrap; margin: 0; }
+  .term .p { color: var(--green); } .term .c { color: var(--dim); } .term .k { color: var(--accent); }
+  .term .y { color: #e6c07b; } .term .w { color: var(--text); } .term .dot { color: var(--green); }
+  .preview { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px;
+    background: repeating-conic-gradient(#141417 0 25%, #101012 0 50%) 0 0 / 20px 20px; }
+  .preview canvas, .preview img { image-rendering: pixelated; image-rendering: crisp-edges; max-width: 100%; }
+  .preview .note { font-size: 13px; color: var(--dim); text-align: center; max-width: 42ch; margin: 0; }
+  .preview .note a { color: var(--muted); }
+  .preview pre.json { align-self: stretch; margin: 0; padding: 12px 14px; font-size: 12px; line-height: 1.55; color: #b9b9c1;
+    background: rgba(10,10,11,0.85); border: 1px solid var(--line); border-radius: 8px; max-height: 170px; overflow: auto; }
+
+  /* Layers view */
+  .layers-pane { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 500px; }
+  .layers-pane[hidden] { display: none; }
+  .sidebar { border-right: 1px solid var(--line); padding: 14px 10px; background: #0e0e10; }
+  .sidebar h4 { margin: 4px 10px 10px; font: 500 13px var(--sans); color: var(--muted); }
+  .layer-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; font-size: 14px; color: #d4d4d8; }
+  .layer-row canvas { width: 28px; height: 28px; image-rendering: pixelated; border: 1px solid var(--line-2); border-radius: 4px;
+    background: repeating-conic-gradient(#1b1b1f 0 25%, #151518 0 50%) 0 0 / 8px 8px; flex: none; }
+  .layer-row small { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .badge { font-size: 11.5px; color: #ffd8a8; background: rgba(255,159,46,0.13); padding: 1px 7px; border-radius: 5px; }
+  .sidebar .meta { margin: 18px 10px 0; font: 12.5px/1.7 var(--mono); color: var(--dim); }
+  .scene-wrap { position: relative; display: grid; place-items: center; padding: 30px 30px 70px; overflow: hidden;
+    background: repeating-conic-gradient(#141417 0 25%, #101012 0 50%) 0 0 / 20px 20px; }
+  .scene { position: relative; width: min(380px, 80%); aspect-ratio: 1; perspective: 1500px; }
+  .scene.dropping { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 8px; }
+  .stack { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 700ms cubic-bezier(.2,.8,.2,1); }
+  .stack canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges;
+    transition: opacity 300ms; }
+  .plane { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .plane canvas { opacity: 0; }
+  .scene.exploded .stack { transform: rotateX(57deg) rotateZ(-36deg) scale(0.78); }
   .scene.exploded .composite { opacity: 0; }
-  .scene.exploded .layer { opacity: 1; outline: 2px solid rgba(244,241,255,0.35); }
-  .scene.exploded .layer-plane .layer-tag { opacity: 1; }
-  .layer-plane { position: absolute; inset: 0; transform-style: preserve-3d;
-    transition: transform 700ms cubic-bezier(.2,.8,.2,1); }
-  .layer-plane .layer-tag { transform: translateY(-50%) rotateZ(38deg) rotateX(-58deg); transform-origin: left center; }
-  @media (prefers-reduced-motion: reduce) {
-    .stack, .stack canvas, .layer-plane { transition: none; }
-  }
-  .stage-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px;
-    max-width: 540px; margin: 18px 0 0 auto; }
-  .stage-bar p { margin: 0; font-size: 15px; color: var(--mist); line-height: 1.45; }
-  .toggle { font: 600 15px var(--sans); background: var(--sky-deep); color: var(--chalk);
-    border: 2px solid var(--sky-line); padding: 9px 16px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-  .toggle[aria-pressed="true"] { border-color: var(--flame); color: var(--flame); }
+  .scene.exploded .plane canvas { opacity: 1; outline: 1px solid rgba(237,237,239,0.28); }
+  .scene-bar { position: absolute; left: 16px; right: 16px; bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .scene-bar span { font-size: 13px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .stack, .stack canvas { transition: none; } }
 
   /* Sections */
-  section { padding: 96px 0; border-top: 2px solid var(--sky-deep); }
-  h2 { font-weight: 800; font-size: clamp(34px, 4.6vw, 56px); line-height: 1; letter-spacing: -0.035em;
-    margin: 0 0 18px; max-width: 18ch; }
-  .section-lede { color: var(--mist); max-width: 58ch; margin: 0 0 44px; font-size: 19px; }
+  section { padding: 110px 0; border-top: 1px solid var(--line); }
+  .split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 60px; align-items: end; margin-bottom: 56px; }
+  h2 { font-weight: 400; font-size: clamp(36px, 4.8vw, 58px); line-height: 1.04; letter-spacing: -0.04em; margin: 0; }
+  .split p { margin: 0; color: var(--muted); font-size: 18px; line-height: 1.6; max-width: 52ch; }
+  .split p em { color: var(--text); font-style: normal; }
 
-  /* Interfaces */
-  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 0; }
-  .tab { font: 600 16px var(--sans); color: var(--mist); background: transparent; border: 0;
-    border-radius: 6px 6px 0 0; padding: 12px 18px; cursor: pointer; }
-  .tab[aria-selected="true"] { background: var(--sky-deep); color: var(--chalk); }
-  .tab:hover { color: var(--chalk); }
-  .panel { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    background: var(--sky-deep); border-radius: 0 8px 8px 8px; min-height: 440px; }
-  .panel[hidden] { display: none; }
-  .code { padding: 28px 30px; border-right: 2px solid var(--sky); overflow: auto; }
-  .code p { margin: 0 0 18px; font-size: 16px; color: var(--mist); max-width: 52ch; }
-  pre { margin: 0; font-size: 14px; line-height: 1.65; color: #dcdbf7; white-space: pre; }
-  pre .c { color: #8085d6; }
-  pre .k { color: var(--flame); }
-  pre .s { color: #ffd39a; }
-  pre .p { color: #8e93ff; }
-  .out { position: relative; display: flex; flex-direction: column; justify-content: center;
-    align-items: center; gap: 16px; padding: 28px; border-radius: 0 8px 8px 0; }
-  .out canvas, .out img { image-rendering: pixelated; image-rendering: crisp-edges; max-width: 100%; }
-  .out .caption { font-size: 14px; color: var(--mist); text-align: center; max-width: 40ch; margin: 0; }
-  .out pre.json { align-self: stretch; background: rgba(15, 16, 60, 0.55); padding: 12px 14px;
-    border-radius: 6px; font-size: 12.5px; max-height: 150px; overflow: auto; }
+  .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+  .three > div { padding: 28px 28px 0 0; min-width: 0; }
+  .three > div + div { padding-left: 28px; border-left: 1px solid var(--line); }
+  .three h3 { margin: 0 0 8px; font-weight: 500; font-size: 17px; letter-spacing: -0.01em; }
+  .three p { margin: 0 0 16px; color: var(--muted); font-size: 15.5px; }
+  .three code { display: block; font-size: 13px; color: #c9c9cf; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: nowrap; }
 
-  /* Compatibility */
-  .compat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
-  .flags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .flags li { font: 14px var(--mono); background: var(--sky-deep); color: #dcdbf7;
-    padding: 5px 9px; border-radius: 4px; }
-  .facts { margin: 0; padding: 0; list-style: none; }
-  .facts li { padding: 16px 0; border-bottom: 2px solid var(--sky-deep); font-size: 17px; }
-  .facts li:first-child { padding-top: 0; }
-  .facts b { display: block; font-size: 19px; margin-bottom: 2px; }
-  .facts span { color: var(--mist); }
+  /* README-style */
+  .readme { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 72px; }
+  .toc { position: sticky; top: 96px; align-self: start; }
+  .toc .file { font: 12.5px var(--mono); color: var(--dim); padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .toc ol { list-style: none; margin: 0; padding: 0; counter-reset: toc; }
+  .toc li { counter-increment: toc; }
+  .toc a { display: flex; gap: 12px; padding: 5px 0; color: var(--muted); text-decoration: none; font-size: 14.5px; }
+  .toc a::before { content: counter(toc, decimal-leading-zero); font: 12px/2 var(--mono); color: var(--dim); }
+  .toc a:hover, .toc a.on { color: var(--text); }
+  .toc a.on::before { color: var(--accent); }
+  .doc article { padding-bottom: 76px; max-width: 720px; scroll-margin-top: 90px; }
+  .doc h3 { font-weight: 400; font-size: 32px; letter-spacing: -0.03em; margin: 0 0 16px; }
+  .doc h3::before { content: "## "; color: var(--dim); font-family: var(--mono); font-size: 24px; letter-spacing: 0; }
+  .doc p { color: var(--muted); font-size: 17px; margin: 0 0 16px; }
+  .doc p em { color: var(--text); font-style: normal; }
+  .doc a { color: var(--text); text-underline-offset: 3px; }
+  .flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 22px 0 0; padding: 0; list-style: none; }
+  .flags li { font: 13px var(--mono); color: #c9c9cf; background: var(--panel); border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px; }
+  .block { margin: 20px 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px;
+    font: 13.5px/1.75 var(--mono); color: #c9c9cf; white-space: pre; overflow-x: auto; }
+  .block .p { color: var(--green); } .block .c { color: var(--dim); } .block .ok { color: var(--green); } .block .todo { color: var(--accent); }
 
-  /* Start */
-  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; counter-reset: step; }
-  .step { background: var(--sky-deep); border-radius: 8px; padding: 24px; }
-  .step h3 { margin: 0 0 12px; font-size: 20px; letter-spacing: -0.01em; }
-  .step h3::before { counter-increment: step; content: counter(step) "."; color: var(--flame); margin-right: 8px; }
-  .step pre { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
-  .step p { margin: 10px 0 0; font-size: 15px; color: var(--mist); }
+  /* Comparison */
+  .compare { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .compare .row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center;
+    border-top: 1px solid var(--line); }
+  .compare .row:first-child { border-top: 0; background: var(--panel); }
+  .compare .row > div { padding: 15px 22px; font-size: 15.5px; }
+  .compare .row > div + div { text-align: center; color: var(--muted); font-size: 14.5px; }
+  .compare .head > div { font-size: 14px; color: var(--muted); }
+  .compare .head > div:nth-child(2) { color: var(--text); font-weight: 500; }
+  .yes, .no { display: inline-block; width: 20px; height: 20px; vertical-align: middle; }
+  .yes { color: var(--green); } .no { color: #55555c; }
 
-  footer { padding: 48px 0 64px; border-top: 2px solid var(--sky-deep); color: var(--mist); font-size: 15px; }
-  footer .wrap { display: flex; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
-  footer p { margin: 0; max-width: 62ch; }
+  /* FAQ */
+  .faq { max-width: 820px; }
+  details { border-top: 1px solid var(--line); }
+  details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { list-style: none; cursor: pointer; padding: 20px 0; font-size: 18px; display: flex; justify-content: space-between; gap: 20px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--muted); font-size: 22px; line-height: 1; }
+  details[open] summary::after { content: "\2212"; }
+  details p { margin: 0 0 22px; color: var(--muted); max-width: 66ch; }
 
-  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--chalk);
-    color: var(--sky-deep); font-weight: 600; padding: 12px 18px; border-radius: 6px; font-size: 16px;
-    opacity: 0; pointer-events: none; transition: opacity 200ms; z-index: 10; }
+  /* Final CTA */
+  .final { text-align: center; }
+  .final h2 { margin: 0 auto 30px; }
+  .install { max-width: 680px; margin: 0 auto; text-align: left; }
+  .install .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+  .install .tabs button { font: 500 13.5px var(--sans); color: var(--muted); background: transparent; border: 1px solid transparent;
+    padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  .install .tabs button[aria-selected="true"] { color: var(--text); border-color: var(--line-2); background: var(--panel); }
+  .cmd { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 8px 8px 16px; }
+  .cmd code { flex: 1; font-size: 14px; color: #d4d4d8; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cmd code::before { content: "$ "; color: var(--dim); }
+  .install .hint { margin: 12px 0 0; text-align: center; color: var(--dim); font-size: 14px; }
+
+  footer { border-top: 1px solid var(--line); padding: 56px 0 64px; }
+  footer .wrap { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 40px; }
+  footer p { margin: 8px 0 0; color: var(--dim); font-size: 14px; max-width: 44ch; }
+  footer h4 { margin: 0 0 12px; font: 500 14px var(--sans); color: var(--muted); }
+  footer ul { list-style: none; margin: 0; padding: 0; }
+  footer li a { display: block; padding: 3px 0; color: var(--dim); text-decoration: none; font-size: 14px; }
+  footer li a:hover { color: var(--text); }
+  footer .legal { grid-column: 1 / -1; max-width: none; padding-top: 28px; border-top: 1px solid var(--line); font-size: 13px; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #f4f4f5; color: #0a0a0b;
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity 200ms; z-index: 30; }
   #toast.show { opacity: 1; }
 
-  @media (max-width: 900px) {
-    .hero { grid-template-columns: minmax(0, 1fr); padding-top: 16px; }
-    .scene, .stage-bar { margin: 0 auto; }
-    .panel { grid-template-columns: 1fr; }
-    .code { border-right: 0; border-bottom: 2px solid var(--sky); }
-    .out { border-radius: 0 0 8px 8px; }
-    .compat, .steps { grid-template-columns: 1fr; }
-    .stack .layer-tag { display: none; }
+  @media (max-width: 960px) {
+    .nav-links { display: none; }
+    .pane-grid, .layers-pane { grid-template-columns: minmax(0, 1fr); }
+    .term { border-right: 0; border-bottom: 1px solid var(--line); max-height: 360px; }
+    .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+    .split, .readme { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .toc { display: none; }
+    .three { grid-template-columns: minmax(0, 1fr); }
+    .three > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+    footer .wrap { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 560px) {
     .wrap { padding: 0 18px; }
-    .bar nav a:not(.gh) { display: none; }
-    .lede { font-size: 19px; }
-    section { padding: 72px 0; }
+    .gh-link span { display: none; }
+    section { padding: 80px 0; }
+    .compare .row > div { padding: 12px; font-size: 14px; }
   }
 </style>
 </head>
 <body>
 
-<header class="wrap bar">
-  <a class="brand" href="./"><canvas id="brandCoin" width="16" height="16" aria-hidden="true"></canvas>headless-sprite</a>
-  <nav aria-label="Main">
-    <a href="#interfaces">Interfaces</a>
-    <a href="#compatibility">Compatibility</a>
-    <a href="play/">Player</a>
-    <a class="gh" href="https://github.com/TheBrunoPetkovic/headless-sprite">GitHub</a>
-  </nav>
-</header>
-
-<main>
-  <div class="wrap hero">
-    <div>
-      <h1>Aseprite files, without Aseprite<span class="dot">.</span></h1>
-      <p class="lede">One small Rust binary that <strong>reads, renders, edits and exports</strong> <code>.aseprite</code> sprites. Call it from build scripts, AI agents, Lua, Python or the browser.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="https://github.com/TheBrunoPetkovic/headless-sprite">Star on GitHub</a>
-        <a class="btn btn-ghost" href="play/">Open your own file</a>
-      </div>
-      <div class="install"><span id="installCmd">cargo install --git https://github.com/TheBrunoPetkovic/headless-sprite hs-cli</span><button type="button" id="copyInstall">Copy</button></div>
+<nav class="nav" aria-label="Main">
+  <div class="wrap">
+    <a class="logo" href="./"><canvas id="logoCoin" width="16" height="16" aria-hidden="true"></canvas>headless-sprite</a>
+    <div class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="#docs">Docs</a>
+      <a href="#compare">Compare</a>
+      <a href="play/">Player</a>
     </div>
-
-    <div class="stage">
-      <div class="scene checker" id="scene" aria-label="A campfire sprite with three layers, rendered live from an .aseprite file">
-        <div class="stack" id="stack">
-          <canvas class="composite" id="composite" width="32" height="32"></canvas>
-        </div>
-      </div>
-      <div class="stage-bar">
-        <p id="stageCaption">A 3-layer, 6-frame <code>.aseprite</code> file, composited by headless-sprite in your browser. Drop your own anywhere on the page.</p>
-        <button class="toggle" id="explode" type="button" aria-pressed="false">Show layers</button>
-      </div>
+    <div class="nav-right">
+      <a class="gh-link" href="https://github.com/TheBrunoPetkovic/headless-sprite" aria-label="GitHub repository">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span id="stars">GitHub</span>
+      </a>
+      <a class="btn btn-light btn-sm" href="#install">Install</a>
     </div>
   </div>
+</nav>
 
-  <section id="interfaces">
-    <div class="wrap">
-      <h2>One engine, five ways in</h2>
-      <p class="section-lede">The same renderer sits behind every interface, so a sheet exported from CI, a sprite drawn by an agent and the preview on this page all match.</p>
+<header class="hero wrap">
+  <a class="pill" href="#docs-lua"><b>New</b> Run Aseprite Lua scripts headlessly</a>
+  <h1>Aseprite files,<span>without Aseprite.</span></h1>
+  <p class="sub">One small Rust binary that reads, renders, edits and exports <em>.aseprite</em> sprites. Use it as a drop-in for <em>aseprite -b</em>, give it to your AI agent, or call it from Lua, Python and the browser.</p>
+  <div class="cta">
+    <a class="btn btn-light" href="#install">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Install hsprite</a>
+    <a class="btn btn-dark" href="https://github.com/TheBrunoPetkovic/headless-sprite">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      View on GitHub</a>
+  </div>
+  <p class="fine">macOS, Windows and Linux. <a href="play/">Or open a file in your browser</a></p>
+</header>
 
-      <div class="tabs" role="tablist" aria-label="Interfaces">
-        <button class="tab" role="tab" id="t-cli" aria-controls="p-cli" aria-selected="true">Command line</button>
-        <button class="tab" role="tab" id="t-mcp" aria-controls="p-mcp" aria-selected="false" tabindex="-1">AI agents</button>
-        <button class="tab" role="tab" id="t-lua" aria-controls="p-lua" aria-selected="false" tabindex="-1">Lua</button>
-        <button class="tab" role="tab" id="t-py" aria-controls="p-py" aria-selected="false" tabindex="-1">Python</button>
-        <button class="tab" role="tab" id="t-web" aria-controls="p-web" aria-selected="false" tabindex="-1">Browser</button>
+<div class="showcase wrap">
+  <div class="seg"><div class="seg-inner" role="tablist" aria-label="What hsprite does">
+    <button role="tab" aria-selected="true" aria-controls="v-layers" id="s-layers">Composite layers</button>
+    <button role="tab" aria-selected="false" aria-controls="v-sheet" id="s-sheet" tabindex="-1">Export sheets</button>
+    <button role="tab" aria-selected="false" aria-controls="v-agent" id="s-agent" tabindex="-1">Draw with agents</button>
+    <button role="tab" aria-selected="false" aria-controls="v-lua" id="s-lua" tabindex="-1">Run Lua</button>
+    <button role="tab" aria-selected="false" aria-controls="v-py" id="s-py" tabindex="-1">Python</button>
+  </div></div>
+
+  <div class="window">
+    <div class="titlebar"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="title" id="winTitle">campfire.aseprite</span></div>
+
+    <div class="layers-pane" role="tabpanel" id="v-layers" aria-labelledby="s-layers">
+      <aside class="sidebar">
+        <h4>Layers</h4>
+        <div id="layerList"></div>
+        <div class="meta" id="spriteMeta"></div>
+      </aside>
+      <div class="scene-wrap">
+        <div class="scene" id="scene" aria-label="Sprite rendered live from its .aseprite file">
+          <div class="stack" id="stack"><canvas class="composite" id="composite" width="32" height="32"></canvas></div>
+        </div>
+        <div class="scene-bar">
+          <span id="dropHint">Drop your own .aseprite file anywhere on the page</span>
+          <button class="btn btn-dark btn-sm" id="explode" type="button" aria-pressed="false">Explode layers</button>
+        </div>
       </div>
+    </div>
 
-      <div class="panel" role="tabpanel" id="p-cli" aria-labelledby="t-cli">
-        <div class="code">
-          <p>Speaks <code>aseprite -b</code>. Swap the binary in an existing build script and it keeps working, on a CI runner with no Aseprite license.</p>
-<pre><span class="c"># sprite sheet + Aseprite-format JSON for your engine</span>
-<span class="k">hsprite</span> -b campfire.aseprite \
-  <span class="p">--sheet</span> campfire.png <span class="p">--data</span> campfire.json \
-  <span class="p">--sheet-type</span> rows <span class="p">--sheet-columns</span> 3 \
-  <span class="p">--list-tags</span> <span class="p">--list-layers</span>
+    <div class="pane-grid" role="tabpanel" id="v-sheet" aria-labelledby="s-sheet" hidden>
+<pre class="term"><span class="p">~/game</span> <span class="w">hsprite -b campfire.aseprite \
+    --sheet campfire.png --data campfire.json \
+    --sheet-type rows --sheet-columns 3 --list-tags</span>
+<span class="p">~/game</span> <span class="w">hsprite info campfire.aseprite</span>
+campfire.aseprite: 32x32, rgb, 6 frames (600 ms)
+layers (top to bottom):
+  glow [addition, opacity 70]
+  fire
+  logs
+tags:
+  burn 0-5 forward
 
 <span class="c"># every tag as its own GIF, 8× bigger</span>
-<span class="k">hsprite</span> -b <span class="p">--split-tags</span> hero.aseprite \
-  <span class="p">--scale</span> 8 <span class="p">--save-as</span> <span class="s">"{tag}.gif"</span>
-
-<span class="c"># reduce to a palette, write a new .aseprite</span>
-<span class="k">hsprite</span> -b hero.aseprite <span class="p">--palette</span> db16.gpl \
-  <span class="p">--color-mode</span> indexed <span class="p">--save-as</span> hero-16.aseprite</pre>
-        </div>
-        <div class="out checker">
-          <img id="sheetImg" alt="Sprite sheet generated from campfire.aseprite">
-          <pre class="json" id="sheetJson" aria-label="Generated JSON"></pre>
-          <p class="caption">Generated just now from <code>campfire.aseprite</code> by the same code the CLI runs.</p>
-        </div>
+<span class="p">~/game</span> <span class="w">hsprite -b --split-tags hero.aseprite \
+    --scale 8 --save-as "{tag}.gif"</span></pre>
+      <div class="preview">
+        <img id="sheetImg" alt="campfire.png sprite sheet">
+        <pre class="json" id="sheetJson" aria-label="campfire.json"></pre>
+        <p class="note">Generated just now in your browser by the same code the CLI runs.</p>
       </div>
+    </div>
 
-      <div class="panel" role="tabpanel" id="p-mcp" aria-labelledby="t-mcp" hidden>
-        <div class="code">
-          <p>An MCP server with tools for drawing, looking and checking. Agents draw with text pixel maps, see the result with <code>render_preview</code>, and fix what <code>lint</code> finds.</p>
-<pre><span class="c"># Claude Code, Codex, Cursor, Claude Desktop…</span>
-<span class="k">claude</span> mcp add hsprite -- hsprite mcp
+    <div class="pane-grid" role="tabpanel" id="v-agent" aria-labelledby="s-agent" hidden>
+<pre class="term"><span class="k">❯</span> <span class="w">draw a 16×16 slime with a shadow and make it bounce</span>
 
-<span class="c">// one tool call</span>
-{ <span class="s">"tool"</span>: <span class="s">"draw_pixel_map"</span>,
-  <span class="s">"sprite"</span>: <span class="s">"s1"</span>, <span class="s">"x"</span>: 5, <span class="s">"y"</span>: 8,
-  <span class="s">"rows"</span>: [ <span class="s">"#....#"</span>,
-            <span class="s">"#....#"</span> ],
-  <span class="s">"legend"</span>: { <span class="s">"#"</span>: <span class="s">"#222034"</span> } }
+<span class="dot">⏺</span> <span class="w">hsprite - sprite_new</span> <span class="c">(width: 16, height: 16, frames: 4)</span>
+<span class="dot">⏺</span> <span class="w">hsprite - layer_add</span> <span class="c">(name: "shadow")</span>
+<span class="dot">⏺</span> <span class="w">hsprite - draw_shapes</span> <span class="c">(ellipse, line, outline × 4 frames)</span>
+<span class="dot">⏺</span> <span class="w">hsprite - draw_pixel_map</span> <span class="c">(the eyes)</span>
+<span class="c">  rows: ["#....#", "#....#"]  legend: {"#": "#222034"}</span>
+<span class="dot">⏺</span> <span class="w">hsprite - tag_set</span> <span class="c">(name: "bounce")</span>
+<span class="dot">⏺</span> <span class="w">hsprite - lint</span>
+<span class="c">  ⎿ no issues</span>
+<span class="dot">⏺</span> <span class="w">hsprite - render_preview</span> <span class="c">(scale: 16)</span>
+<span class="c">  ⎿ [image]</span>
+<span class="dot">⏺</span> <span class="w">hsprite - export</span> <span class="c">(path: "slime.gif", scale: 8)</span>
 
-<span class="c">// tools</span>
-sprite_new  sprite_open  sprite_save  layer_add
-frame_add  tag_set  draw_pixel_map  draw_shapes
-get_pixel_map  palette_set  color_mode_set
-render_preview  export  lint  diff  run_lua</pre>
-        </div>
-        <div class="out checker">
-          <canvas id="slime" width="16" height="16" style="width:256px;height:256px" aria-label="Slime sprite"></canvas>
-          <p class="caption">This slime was drawn and animated over MCP: ellipses, an outline, a pixel map for the eyes, a shadow layer and a tag.</p>
-        </div>
+<span class="w">Done: 4 frames of squash and stretch, saved as
+slime.aseprite and slime.gif.</span></pre>
+      <div class="preview">
+        <canvas id="slime" width="16" height="16" style="width:256px;height:256px" aria-label="Slime sprite"></canvas>
+        <p class="note">These are the tool calls <a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/examples/mcp-demo.py">examples/mcp-demo.py</a> makes over MCP. This is its slime.</p>
       </div>
+    </div>
 
-      <div class="panel" role="tabpanel" id="p-lua" aria-labelledby="t-lua" hidden>
-        <div class="code">
-          <p>Runs scripts written for Aseprite's own scripting API: <code>app</code>, <code>Sprite</code>, <code>Layer</code>, <code>Cel</code>, <code>Image</code>, <code>app.useTool</code>, <code>app.command</code> and more.</p>
-<pre><span class="c">-- hsprite -b --script coin.lua</span>
+    <div class="pane-grid" role="tabpanel" id="v-lua" aria-labelledby="s-lua" hidden>
+<pre class="term"><span class="c">-- hsprite -b --script coin.lua</span>
 <span class="k">local</span> spr = Sprite(16, 16)
 <span class="k">for</span> i = 2, 8 <span class="k">do</span> spr:newEmptyFrame() <span class="k">end</span>
 <span class="k">local</span> widths = { 12, 10, 7, 3, 1, 3, 7, 10 }
@@ -297,122 +355,199 @@ render_preview  export  lint  diff  run_lua</pre>
   <span class="k">local</span> cel = spr:newCel(spr.layers[1], f)
   <span class="k">local</span> w = widths[f]
   <span class="k">local</span> x0 = 8 - (w + 1) // 2
-  app.useTool{ tool=<span class="s">"filled_ellipse"</span>, color=gold,
+  app.useTool{ tool=<span class="y">"filled_ellipse"</span>, color=gold,
     points={ Point(x0, 2), Point(x0 + w, 13) }, cel=cel }
-  app.useTool{ tool=<span class="s">"ellipse"</span>, color=edge,
+  app.useTool{ tool=<span class="y">"ellipse"</span>, color=edge,
     points={ Point(x0, 2), Point(x0 + w, 13) }, cel=cel }
   spr.frames[f].duration = 0.08
 <span class="k">end</span>
-spr:newTag(1, 8).name = <span class="s">"spin"</span>
-spr:saveAs(<span class="s">"coin.aseprite"</span>)</pre>
-        </div>
-        <div class="out checker">
-          <canvas id="coin" width="16" height="16" style="width:256px;height:256px" aria-label="Spinning coin sprite"></canvas>
-          <p class="caption">The coin and the campfire on this page were made by <a href="samples/make-samples.lua">a Lua script</a>, not in Aseprite.</p>
-        </div>
-      </div>
-
-      <div class="panel" role="tabpanel" id="p-py" aria-labelledby="t-py" hidden>
-        <div class="code">
-          <p>A Python module for asset pipelines, notebooks and tools. Renders straight to PNG bytes or raw RGBA for NumPy and Pillow.</p>
-<pre><span class="k">import</span> headless_sprite <span class="k">as</span> hs
-
-s = hs.Sprite.open(<span class="s">"campfire.aseprite"</span>)
-<span class="k">print</span>(s, s.layers, s.tags)
-
-<span class="k">with</span> open(<span class="s">"frame.png"</span>, <span class="s">"wb"</span>) <span class="k">as</span> f:
-    f.write(s.render_png(0, scale=8))
-
-<span class="c"># Aseprite Lua, from Python</span>
-s.run_lua(<span class="s">'app.command.FlattenLayers()'</span>)
-s.save(<span class="s">"flat.aseprite"</span>)
-
-<span class="c"># or the whole CLI</span>
-hs.run([<span class="s">"-b"</span>, <span class="s">"hero.aseprite"</span>, <span class="s">"--save-as"</span>, <span class="s">"hero.gif"</span>])</pre>
-        </div>
-        <div class="out">
-<pre class="json" style="max-height:none;font-size:14px">&lt;Sprite 32x32 rgb 6 frame(s)&gt; ['logs', 'fire', 'glow']
-[('burn', 0, 5, 'forward')]</pre>
-          <p class="caption">What the <code>print</code> line outputs for the campfire.</p>
-        </div>
-      </div>
-
-      <div class="panel" role="tabpanel" id="p-web" aria-labelledby="t-web" hidden>
-        <div class="code">
-          <p>Compiled to WebAssembly, so it runs in the browser and Node with no server and no uploads. This page uses it.</p>
-<pre><span class="k">import</span> init, { Sprite } <span class="k">from</span> <span class="s">"./pkg/hs_wasm.js"</span>;
-<span class="k">await</span> init();
-
-<span class="k">const</span> bytes = <span class="k">new</span> Uint8Array(<span class="k">await</span> file.arrayBuffer());
-<span class="k">const</span> sprite = <span class="k">new</span> Sprite(bytes);
-
-<span class="k">const</span> rgba = sprite.renderRgba(0);       <span class="c">// ImageData</span>
-<span class="k">const</span> png  = sprite.renderPng(0, 4);     <span class="c">// 4× zoom</span>
-<span class="k">const</span> { png: sheet, json } =
-  sprite.sheet(<span class="s">"rows"</span>, 4, <span class="k">false</span>, <span class="s">"hero"</span>);</pre>
-        </div>
-        <div class="out checker">
-          <a class="btn btn-primary" href="play/">Open the player</a>
-          <p class="caption">Drop an <code>.aseprite</code> file to play its tags, step through frames and export sheets.</p>
-        </div>
+spr:newTag(1, 8).name = <span class="y">"spin"</span>
+spr:saveAs(<span class="y">"coin.aseprite"</span>)</pre>
+      <div class="preview">
+        <canvas id="coin" width="16" height="16" style="width:256px;height:256px" aria-label="Spinning coin sprite"></canvas>
+        <p class="note">Aseprite's own scripting API. The coin and the campfire were made by <a href="samples/make-samples.lua">this script</a>, not in Aseprite.</p>
       </div>
     </div>
-  </section>
 
-  <section id="compatibility">
-    <div class="wrap compat">
+    <div class="pane-grid" role="tabpanel" id="v-py" aria-labelledby="s-py" hidden>
+<pre class="term"><span class="p">~/pipeline</span> <span class="w">python</span>
+<span class="c">&gt;&gt;&gt;</span> <span class="k">import</span> headless_sprite <span class="k">as</span> hs
+<span class="c">&gt;&gt;&gt;</span> s = hs.Sprite.open(<span class="y">"campfire.aseprite"</span>)
+<span class="c">&gt;&gt;&gt;</span> s, s.layers, s.tags
+(&lt;Sprite 32x32 rgb 6 frame(s)&gt;, ['logs', 'fire', 'glow'],
+ [('burn', 0, 5, 'forward')])
+<span class="c">&gt;&gt;&gt;</span> open(<span class="y">"frame.png"</span>, <span class="y">"wb"</span>).write(s.render_png(0, scale=8))
+1382
+<span class="c">&gt;&gt;&gt;</span> s.run_lua(<span class="y">"app.command.FlattenLayers()"</span>)
+''
+<span class="c">&gt;&gt;&gt;</span> s.layers
+['Flattened']
+<span class="c">&gt;&gt;&gt;</span> hs.run([<span class="y">"-b"</span>, <span class="y">"hero.aseprite"</span>, <span class="y">"--save-as"</span>, <span class="y">"hero.gif"</span>])</pre>
+      <div class="preview">
+        <canvas id="pyFire" width="32" height="32" style="width:256px;height:256px" aria-label="Campfire frame"></canvas>
+        <p class="note">frame.png at 8×. Raw RGBA is one call away for NumPy and Pillow.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <div class="split">
+      <h2>One binary.<span>Every pipeline.</span></h2>
+      <p>Tools that automate <em>.aseprite</em> files call a locally installed Aseprite in batch mode. That needs a license and an install on every machine and CI runner. <em>hsprite</em> does the same job in one small binary, and the same engine runs in your agent, your scripts and your browser.</p>
+    </div>
+    <div class="three">
       <div>
-        <h2>Compatible with <code style="font-size:.8em">aseprite -b</code></h2>
-        <p class="section-lede">Options are processed left to right, exactly like Aseprite's batch mode. These work today:</p>
-        <ul class="flags">
-          <li>--save-as</li><li>--sheet</li><li>--data</li><li>--format</li><li>--sheet-type</li><li>--sheet-pack</li>
-          <li>--sheet-columns</li><li>--sheet-rows</li><li>--border-padding</li><li>--shape-padding</li><li>--inner-padding</li>
-          <li>--trim</li><li>--trim-sprite</li><li>--trim-by-grid</li><li>--extrude</li><li>--merge-duplicates</li>
-          <li>--ignore-empty</li><li>--split-layers</li><li>--split-tags</li><li>--split-slices</li><li>--split-grid</li>
-          <li>--layer</li><li>--ignore-layer</li><li>--all-layers</li><li>--tag</li><li>--frame-range</li><li>--oneframe</li>
-          <li>--crop</li><li>--slice</li><li>--scale</li><li>--filename-format</li><li>--tagname-format</li>
-          <li>--list-layers</li><li>--list-tags</li><li>--list-slices</li><li>--palette</li><li>--color-mode</li>
-          <li>--dithering-algorithm</li><li>--dithering-matrix</li><li>--script</li><li>--script-param</li><li>--export-tileset</li>
-        </ul>
+        <h3>Drop-in for aseprite -b</h3>
+        <p>Same options, processed left to right. Sheets and JSON in Aseprite's format, PNG, GIF and APNG.</p>
+        <code>hsprite -b hero.aseprite --sheet hero.png</code>
       </div>
-      <ul class="facts">
-        <li><b>Pixel-identical where tested</b><span>Renders and sprite sheets match real Aseprite output on its own test files, compared pixel by pixel and JSON field by field. Blend modes and tilemap flips are still waiting for that comparison.</span></li>
-        <li><b>All color modes, groups, tilemaps</b><span>RGB, grayscale and indexed; nested groups, 19 blend modes, z-index, linked cels, slices, user data.</span></li>
-        <li><b>Hard to break</b><span>Damaged or hostile files are rejected cleanly. Every test run fuzzes thousands of corrupted sprites.</span></li>
-        <li><b>Clean-room, MIT or Apache-2.0</b><span>Written from Aseprite's public file-format spec and docs, never its source code.</span></li>
-      </ul>
+      <div>
+        <h3>An MCP server for agents</h3>
+        <p>Agents draw with text pixel maps and shapes, look at what they drew, lint it and export it.</p>
+        <code>claude mcp add hsprite -- hsprite mcp</code>
+      </div>
+      <div>
+        <h3>Lua, Python and WebAssembly</h3>
+        <p>Run Aseprite scripts, script sprites from Python, or render them in the browser with no server.</p>
+        <code>import headless_sprite as hs</code>
+      </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="start">
-    <div class="wrap">
-      <h2>Up and running in a minute</h2>
-      <p class="section-lede">Pre-built binaries are coming. For now it builds with a Rust toolchain.</p>
-      <div class="steps">
-        <div class="step">
-          <h3>Install</h3>
-<pre>cargo install --git https://github.com/TheBrunoPetkovic/headless-sprite hs-cli</pre>
-          <p>Needs a Rust toolchain; installs the <code>hsprite</code> command.</p>
-        </div>
-        <div class="step">
-          <h3>Export</h3>
-<pre>hsprite -b hero.aseprite --sheet hero.png --data hero.json</pre>
-          <p>Or <code>hsprite info hero.aseprite</code> to see what is inside.</p>
-        </div>
-        <div class="step">
-          <h3>Hand it to your agent</h3>
-<pre>claude mcp add hsprite -- hsprite mcp</pre>
-          <p>Then ask for a 16×16 walk cycle and watch it draw.</p>
-        </div>
-      </div>
+<section id="docs">
+  <div class="wrap readme">
+    <nav class="toc" aria-label="On this page">
+      <div class="file">README.md</div>
+      <ol>
+        <li><a href="#docs-cli">The command line</a></li>
+        <li><a href="#docs-agents">AI agents</a></li>
+        <li><a href="#docs-lua">Lua scripts</a></li>
+        <li><a href="#docs-tested">Tested against Aseprite</a></li>
+        <li><a href="#docs-robust">Hard to break</a></li>
+        <li><a href="#docs-oss">Clean room, open source</a></li>
+      </ol>
+    </nav>
+    <div class="doc">
+      <article id="docs-cli">
+        <h3>The command line</h3>
+        <p>Every option below behaves like Aseprite's batch mode, in the same left-to-right order, so existing build scripts keep working when you swap the binary. Anything not on the list fails with a clear message.</p>
+        <ul class="flags">
+          <li>--save-as</li><li>--sheet</li><li>--data</li><li>--format</li><li>--sheet-type</li><li>--sheet-pack</li><li>--sheet-columns</li>
+          <li>--sheet-rows</li><li>--border-padding</li><li>--shape-padding</li><li>--inner-padding</li><li>--trim</li><li>--trim-sprite</li>
+          <li>--trim-by-grid</li><li>--extrude</li><li>--merge-duplicates</li><li>--ignore-empty</li><li>--split-layers</li><li>--split-tags</li>
+          <li>--split-slices</li><li>--split-grid</li><li>--layer</li><li>--ignore-layer</li><li>--all-layers</li><li>--tag</li><li>--frame-range</li>
+          <li>--oneframe</li><li>--crop</li><li>--slice</li><li>--scale</li><li>--filename-format</li><li>--tagname-format</li><li>--list-layers</li>
+          <li>--list-tags</li><li>--list-slices</li><li>--palette</li><li>--color-mode</li><li>--dithering-algorithm</li><li>--dithering-matrix</li>
+          <li>--script</li><li>--script-param</li><li>--export-tileset</li>
+        </ul>
+      </article>
+      <article id="docs-agents">
+        <h3>AI agents</h3>
+        <p><em>hsprite mcp</em> works with Claude Code, Codex, Cursor and Claude Desktop. Agents get tools to create sprites, draw, read pixels back as text, see a rendered preview, check their work and export it.</p>
+<div class="block"><span class="c"># Claude Code</span>
+<span class="p">$</span> claude mcp add hsprite -- hsprite mcp
+
+<span class="c"># also expose run_lua (scripts can read and write files)</span>
+<span class="p">$</span> hsprite mcp --allow-scripts</div>
+        <p style="margin-top:16px"><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/mcp.md">Setup for every client and the pixel map format</a></p>
+      </article>
+      <article id="docs-lua">
+        <h3>Lua scripts</h3>
+        <p>Scripts written for Aseprite run as long as they stay in the headless part of its API: <em>app</em>, <em>Sprite</em>, <em>Layer</em>, <em>Cel</em>, <em>Image</em>, <em>app.useTool</em>, a set of <em>app.command</em>s, <em>json</em> and more. Tools that drive Aseprite through generated Lua can point <em>ASEPRITE_PATH</em> at hsprite.</p>
+<div class="block"><span class="p">$</span> hsprite -b hero.aseprite --script-param size=32 \
+    --script outline.lua --save-as hero.png</div>
+        <p style="margin-top:16px"><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/lua.md">Everything that is supported</a></p>
+      </article>
+      <article id="docs-tested">
+        <h3>Tested against Aseprite</h3>
+        <p>Output is compared with real Aseprite output, pixel by pixel and JSON field by field.</p>
+<div class="block"><span class="ok">✓</span> Aseprite 1.2.25 test files        <span class="c">every frame pixel-identical</span>
+<span class="ok">✓</span> --sheet --data, hash and array    <span class="c">sheets and JSON match</span>
+<span class="ok">✓</span> Aseprite's own 19 test sprites    <span class="c">load and render, tilemaps too</span>
+<span class="todo">…</span> blend modes, tile flips           <span class="c">implemented, comparison pending</span></div>
+      </article>
+      <article id="docs-robust">
+        <h3>Hard to break</h3>
+        <p>Damaged or hostile files are rejected with a clear error instead of crashing or eating memory. Every test run loads, renders and saves thousands of corrupted sprites.</p>
+<div class="block"><span class="p">$</span> HS_FUZZ_ROUNDS=60000 cargo test -p hs-render --test robustness
+test damaged_files_do_not_panic ... <span class="ok">ok</span>
+<span class="c">11625 of 60000 damaged files still loaded</span></div>
+      </article>
+      <article id="docs-oss">
+        <h3>Clean room, open source</h3>
+        <p>Written from Aseprite's public file-format specification, its documentation and black-box tests, never its source code. MIT or Apache-2.0, your choice.</p>
+      </article>
     </div>
-  </section>
-</main>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="split">
+      <h2>Not a replacement<span>for the editor.</span></h2>
+      <p>Aseprite is where pixel art gets made. headless-sprite is for everything around it: the build, the pipeline, the agent and the web page.</p>
+    </div>
+    <div class="compare" role="table" aria-label="headless-sprite compared with the Aseprite CLI">
+      <div class="row head" role="row"><div role="columnheader">Capability</div><div role="columnheader">headless-sprite</div><div role="columnheader">Aseprite CLI</div></div>
+      <div class="row" role="row"><div role="cell">Runs without an Aseprite install or license</div><div role="cell">YES</div><div role="cell">NO</div></div>
+      <div class="row" role="row"><div role="cell">aseprite -b options and JSON format</div><div role="cell">Most</div><div role="cell">YES</div></div>
+      <div class="row" role="row"><div role="cell">MCP server for AI agents</div><div role="cell">YES</div><div role="cell">NO</div></div>
+      <div class="row" role="row"><div role="cell">Runs in the browser</div><div role="cell">YES</div><div role="cell">NO</div></div>
+      <div class="row" role="row"><div role="cell">Python module</div><div role="cell">YES</div><div role="cell">NO</div></div>
+      <div class="row" role="row"><div role="cell">Lua scripting</div><div role="cell">Headless subset</div><div role="cell">YES</div></div>
+      <div class="row" role="row"><div role="cell">Drawing by hand in an editor</div><div role="cell">NO</div><div role="cell">YES</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap faq">
+    <div class="split" style="margin-bottom:28px"><h2>Questions</h2></div>
+    <details><summary>Do I need Aseprite installed?</summary><p>No. hsprite reads and writes .aseprite files itself. You still need Aseprite, or another editor, to draw by hand.</p></details>
+    <details><summary>Is the output the same as Aseprite's?</summary><p>For everything tested so far, yes: renders and sprite sheets match Aseprite's own test files pixel for pixel. Blend modes and tilemap flips are implemented and are waiting for the same comparison.</p></details>
+    <details><summary>Can my existing tool use it instead of Aseprite?</summary><p>If it calls aseprite -b with supported options, or runs Lua scripts that stay in the headless API, point it at hsprite (often through ASEPRITE_PATH). Unsupported options and commands fail with a message that names them.</p></details>
+    <details><summary>Which agents work with the MCP server?</summary><p>Any MCP client: Claude Code, Codex, Cursor, Claude Desktop and others. It speaks MCP over stdio.</p></details>
+    <details><summary>Is anything uploaded when I use this website?</summary><p>No. The page runs the engine as WebAssembly in your browser, and files you drop never leave your computer.</p></details>
+    <details><summary>Is it free?</summary><p>Yes, under MIT or Apache-2.0. It is an independent project, not affiliated with Igara Studio.</p></details>
+  </div>
+</section>
+
+<section class="final" id="install">
+  <div class="wrap">
+    <h2>Aseprite files,<span>without Aseprite.</span></h2>
+    <div class="install">
+      <div class="tabs" role="tablist" aria-label="Install options">
+        <button role="tab" aria-selected="true" data-cmd="cargo install --git https://github.com/TheBrunoPetkovic/headless-sprite hs-cli">Cargo</button>
+        <button role="tab" aria-selected="false" tabindex="-1" data-cmd="claude mcp add hsprite -- hsprite mcp">Claude Code</button>
+        <button role="tab" aria-selected="false" tabindex="-1" data-cmd="maturin build --release -m crates/hs-py/Cargo.toml">Python</button>
+      </div>
+      <div class="cmd"><code id="cmd">cargo install --git https://github.com/TheBrunoPetkovic/headless-sprite hs-cli</code><button class="btn btn-dark btn-sm" id="copy" type="button">Copy</button></div>
+      <p class="hint">Paste it in a terminal. Needs a Rust toolchain; pre-built binaries are coming.</p>
+    </div>
+  </div>
+</section>
 
 <footer>
   <div class="wrap">
-    <p>headless-sprite is an independent open-source project. It is not affiliated with or endorsed by Igara Studio; Aseprite is their trademark. If you make pixel art, <a href="https://www.aseprite.org">buy Aseprite</a>.</p>
-    <p><a href="https://github.com/TheBrunoPetkovic/headless-sprite">Source on GitHub</a>, licensed MIT or Apache-2.0.</p>
+    <div>
+      <a class="logo" href="./"><canvas id="logoCoin2" width="16" height="16" aria-hidden="true"></canvas>headless-sprite</a>
+      <p>Read, render, edit and export .aseprite files from code, agents and the browser.</p>
+    </div>
+    <div><h4>Product</h4><ul><li><a href="#install">Install</a></li><li><a href="play/">Player</a></li><li><a href="#compare">Compare</a></li></ul></div>
+    <div><h4>Docs</h4><ul>
+      <li><a href="https://github.com/TheBrunoPetkovic/headless-sprite#readme">README</a></li>
+      <li><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/mcp.md">MCP server</a></li>
+      <li><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/lua.md">Lua API</a></li>
+    </ul></div>
+    <div><h4>Project</h4><ul>
+      <li><a href="https://github.com/TheBrunoPetkovic/headless-sprite">GitHub</a></li>
+      <li><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/ROADMAP.md">Roadmap</a></li>
+      <li><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/CLEANROOM.md">Clean room</a></li>
+    </ul></div>
+    <p class="legal">headless-sprite is an independent open-source project, not affiliated with or endorsed by Igara Studio. Aseprite is a trademark of Igara Studio. If you make pixel art, <a href="https://www.aseprite.org">buy Aseprite</a>.</p>
   </div>
 </footer>
 
@@ -423,14 +558,63 @@ import init, { Sprite } from "./pkg/hs_wasm.js";
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+const YES = '<svg class="yes" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" aria-label="Yes" role="img"><path d="M5 10.5l3.2 3.2L15 6.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const NO = '<svg class="no" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-label="No" role="img"><path d="M6 6l8 8M14 6l-8 8" stroke-linecap="round"/></svg>';
+document.querySelectorAll(".compare [role=cell]").forEach((c) => {
+  if (c.textContent === "YES") c.innerHTML = YES; else if (c.textContent === "NO") c.innerHTML = NO;
+});
 
 function toast(msg) {
-  const t = $("toast");
-  t.textContent = msg; t.classList.add("show");
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 2600);
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2400);
 }
 
-/** Decoded sprite: per-frame bitmaps (composite and per layer) plus durations. */
+// Star count (best effort).
+fetch("https://api.github.com/repos/TheBrunoPetkovic/headless-sprite").then((r) => r.ok ? r.json() : null).then((j) => {
+  if (j && typeof j.stargazers_count === "number") $("stars").textContent = j.stargazers_count.toLocaleString();
+}).catch(() => {});
+
+// --- tabs ------------------------------------------------------------------------------
+function tablist(root, onSelect) {
+  const tabs = [...root.querySelectorAll('[role="tab"]')];
+  const select = (tab) => {
+    tabs.forEach((t) => { const on = t === tab; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; });
+    onSelect(tab);
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => select(t));
+    t.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      const n = tabs[(i + d + tabs.length) % tabs.length]; select(n); n.focus(); e.preventDefault();
+    });
+  });
+}
+let currentName = "campfire.aseprite";
+const titles = { "v-sheet": "zsh: ~/game", "v-agent": "claude: ~/game", "v-lua": "coin.lua", "v-py": "python: ~/pipeline" };
+tablist(document.querySelector(".seg-inner"), (tab) => {
+  for (const t of document.querySelectorAll(".seg-inner [role=tab]")) $(t.getAttribute("aria-controls")).hidden = t !== tab;
+  const id = tab.getAttribute("aria-controls");
+  $("winTitle").textContent = id === "v-layers" ? currentName : titles[id];
+});
+tablist(document.querySelector(".install .tabs"), (tab) => { $("cmd").textContent = tab.dataset.cmd; });
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("cmd").textContent); toast("Copied"); }
+  catch { toast("Select the command and copy it"); }
+};
+
+// --- TOC highlight -----------------------------------------------------------------------
+const tocLinks = [...document.querySelectorAll(".toc a")];
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) {
+    tocLinks.forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
+  }
+}, { rootMargin: "-30% 0px -60% 0px" });
+document.querySelectorAll(".doc article").forEach((a) => io.observe(a));
+
+// --- sprites -----------------------------------------------------------------------------
 async function decode(bytes, withLayers) {
   const s = new Sprite(bytes);
   try {
@@ -439,18 +623,15 @@ async function decode(bytes, withLayers) {
     const frames = await Promise.all(info.frames.map((_, f) => bmp(s.renderRgba(f))));
     let layers = [];
     if (withLayers) {
-      // Bottom to top, pixel layers only (groups would repeat their children).
-      const shown = [...info.layers].reverse().filter(l => l.kind !== "group");
+      const shown = [...info.layers].reverse().filter((l) => l.kind !== "group");
       layers = await Promise.all(shown.map(async (l) => ({
-        meta: l,
-        frames: await Promise.all(info.frames.map((_, f) => bmp(s.renderLayerRgba(f, l.index)))),
+        meta: l, frames: await Promise.all(info.frames.map((_, f) => bmp(s.renderLayerRgba(f, l.index)))),
       })));
     }
     return { info, frames, layers, sprite: s };
   } catch (e) { s.free(); throw e; }
 }
 
-/** Plays a decoded sprite on canvases; one timer per player. */
 function player(draw) {
   let data = null, i = 0, timer = 0;
   const tick = () => {
@@ -463,129 +644,112 @@ function player(draw) {
   return { set(d) { clearTimeout(timer); data = d; i = 0; tick(); } };
 }
 
-function paint(canvas, bitmap, w, h) {
+function paint(canvas, bmp, w, h) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(bitmap, 0, 0);
+  const ctx = canvas.getContext("2d"); ctx.clearRect(0, 0, w, h); ctx.drawImage(bmp, 0, 0);
 }
 
-// --- hero ------------------------------------------------------------------------------
 const stack = $("stack"), scene = $("scene");
-let heroLayers = [];
+let planes = [], thumbs = [];
 const hero = player((d, f) => {
   paint($("composite"), d.frames[f], d.info.width, d.info.height);
-  d.layers.forEach((l, k) => paint(heroLayers[k], l.frames[f], d.info.width, d.info.height));
+  d.layers.forEach((l, k) => {
+    paint(planes[k], l.frames[f], d.info.width, d.info.height);
+    paint(thumbs[k], l.frames[f], d.info.width, d.info.height);
+  });
 });
 
-function buildLayers(d) {
-  stack.querySelectorAll(".layer-plane").forEach(n => n.remove());
-  heroLayers = d.layers.map((l, k) => {
+function build(d, name) {
+  currentName = name;
+  if (!$("v-layers").hidden) $("winTitle").textContent = name;
+  stack.querySelectorAll(".plane").forEach((n) => n.remove());
+  $("layerList").innerHTML = "";
+  const n = d.layers.length;
+  planes = []; thumbs = new Array(n);
+  d.layers.forEach((l, k) => {
     const plane = document.createElement("div");
-    plane.className = "layer-plane";
-    plane.style.transform = `translateZ(${(k - (d.layers.length - 1) / 2) * 120}px)`;
-    const c = document.createElement("canvas");
-    c.className = "layer"; c.width = d.info.width; c.height = d.info.height;
-    const tag = document.createElement("div");
-    tag.className = "layer-tag";
-    const extra = [l.meta.blendMode !== "normal" ? `${l.meta.blendMode} blend` : "", l.meta.opacity < 255 ? `opacity ${l.meta.opacity}` : ""].filter(Boolean).join(", ");
-    tag.innerHTML = `${l.meta.name.replace(/</g, "&lt;")}<small>${extra || "normal"}</small>`;
-    plane.append(c, tag);
-    stack.append(plane);
-    return c;
+    plane.className = "plane";
+    plane.style.transform = `translateZ(${(k - (n - 1) / 2) * 110}px)`;
+    const c = document.createElement("canvas"); c.width = d.info.width; c.height = d.info.height;
+    plane.append(c); stack.append(plane); planes.push(c);
   });
-  $("explode").hidden = d.layers.length < 2;
+  // The sidebar lists layers top to bottom, like an editor.
+  for (let k = n - 1; k >= 0; k--) {
+    const l = d.layers[k];
+    const row = document.createElement("div"); row.className = "layer-row";
+    const t = document.createElement("canvas"); t.width = d.info.width; t.height = d.info.height;
+    const label = document.createElement("span"); label.textContent = l.meta.name;
+    row.append(t, label);
+    const extra = l.meta.blendMode !== "normal" ? l.meta.blendMode : (!l.meta.visible ? "hidden" : "");
+    if (extra) { const b = document.createElement("small"); b.innerHTML = `<span class="badge">${esc(extra)}</span>`; row.append(b); }
+    else if (l.meta.opacity < 255) { const b = document.createElement("small"); b.textContent = String(l.meta.opacity); row.append(b); }
+    $("layerList").append(row);
+    thumbs[k] = t;
+  }
+  const total = d.info.frames.reduce((a, b) => a + b, 0);
+  $("spriteMeta").innerHTML = `${d.info.width}×${d.info.height} ${esc(d.info.colorMode)}<br>${d.info.frames.length} frames, ${total} ms` +
+    d.info.tags.map((t) => `<br>tag ${esc(t.name)}`).join("");
+  $("explode").hidden = n < 2;
 }
 
 $("explode").onclick = () => {
   const on = scene.classList.toggle("exploded");
   $("explode").setAttribute("aria-pressed", String(on));
-  $("explode").textContent = on ? "Put them back" : "Show layers";
+  $("explode").textContent = on ? "Collapse layers" : "Explode layers";
 };
 
-async function showInHero(bytes, name) {
+async function open(bytes, name) {
   let d;
   try { d = await decode(bytes, true); }
-  catch (e) { toast(`${name} could not be opened: ${e.message ?? e}`); return; }
-  buildLayers(d);
-  hero.set(d);
-  const n = d.info.frames.length, ln = d.layers.length;
-  $("stageCaption").innerHTML = `<code>${name.replace(/</g, "&lt;")}</code>: ${d.info.width}×${d.info.height}, ${ln} layer${ln === 1 ? "" : "s"}, ${n} frame${n === 1 ? "" : "s"}, composited in your browser.`;
+  catch (e) { toast(`${name}: ${e.message ?? e}`); return null; }
+  build(d, name); hero.set(d);
   return d;
 }
 
-// --- small players ---------------------------------------------------------------------
-const small = (id) => player((d, f) => paint($(id), d.frames[f], d.info.width, d.info.height));
-const coin = small("coin"), slime = small("slime");
-const brand = player((d, f) => paint($("brandCoin"), d.frames[f], d.info.width, d.info.height));
-
-async function fetchBytes(path) {
-  const r = await fetch(path);
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
-}
-
-function showSheet(d, title) {
-  const sheet = d.sprite.sheet("rows", 3, false, title);
-  const png = sheet.png, json = sheet.json; sheet.free();
+function sheet(d, title) {
+  const s = d.sprite.sheet("rows", 3, false, title);
+  const png = s.png, json = s.json; s.free();
   const img = $("sheetImg");
   img.src = URL.createObjectURL(new Blob([png], { type: "image/png" }));
   img.onload = () => { img.style.width = `${Math.min(img.naturalWidth * 4, 420)}px`; };
-  const j = JSON.parse(json);
-  const first = Object.keys(j.frames)[0];
-  const brief = { frames: { [first]: j.frames[first], "…": `${Object.keys(j.frames).length - 1} more` }, meta: { image: j.meta.image, size: j.meta.size, frameTags: j.meta.frameTags, layers: j.meta.layers } };
-  $("sheetJson").textContent = JSON.stringify(brief, null, 2);
+  const j = JSON.parse(json); const first = Object.keys(j.frames)[0];
+  $("sheetJson").textContent = JSON.stringify({ frames: { [first]: j.frames[first], "…": `${Object.keys(j.frames).length - 1} more` },
+    meta: { image: j.meta.image, size: j.meta.size, frameTags: j.meta.frameTags, layers: j.meta.layers } }, null, 2);
 }
 
-// --- tabs --------------------------------------------------------------------------------
-const tabs = [...document.querySelectorAll('[role="tab"]')];
-function select(tab) {
-  for (const t of tabs) {
-    const on = t === tab;
-    t.setAttribute("aria-selected", String(on));
-    t.tabIndex = on ? 0 : -1;
-    $(t.getAttribute("aria-controls")).hidden = !on;
-  }
-}
-tabs.forEach((t, i) => {
-  t.onclick = () => select(t);
-  t.onkeydown = (e) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
-    const n = tabs[(i + d + tabs.length) % tabs.length];
-    select(n); n.focus(); e.preventDefault();
-  };
-});
-
-// --- copy + drop -----------------------------------------------------------------------
-$("copyInstall").onclick = async () => {
-  try { await navigator.clipboard.writeText($("installCmd").textContent); toast("Copied"); }
-  catch { toast("Copy failed: select the text instead"); }
-};
-
+// Drop anywhere.
 let depth = 0;
 addEventListener("dragenter", (e) => { e.preventDefault(); depth++; scene.classList.add("dropping"); });
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; scene.classList.remove("dropping"); } });
 addEventListener("drop", async (e) => {
   e.preventDefault(); depth = 0; scene.classList.remove("dropping");
-  const f = e.dataTransfer.files[0];
-  if (!f) return;
-  scene.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
-  const d = await showInHero(new Uint8Array(await f.arrayBuffer()), f.name);
-  if (d) { showSheet(d, f.name.replace(/\.(aseprite|ase)$/i, "")); toast(`Opened ${f.name}`); }
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  $("s-layers").click();
+  document.querySelector(".showcase").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+  const d = await open(new Uint8Array(await f.arrayBuffer()), f.name);
+  if (d) { sheet(d, f.name.replace(/\.(aseprite|ase)$/i, "")); toast(`Opened ${f.name}`); }
 });
 
-// --- start -------------------------------------------------------------------------------
+async function bytes(path) {
+  const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+const small = (id) => player((d, f) => paint($(id), d.frames[f], d.info.width, d.info.height));
+const coin = small("coin"), slime = small("slime"), logo = small("logoCoin"), logo2 = small("logoCoin2");
+
 try {
   await init();
-  const fire = await showInHero(await fetchBytes("samples/campfire.aseprite"), "campfire.aseprite");
-  if (fire) showSheet(fire, "campfire");
-  const c = await decode(await fetchBytes("samples/coin.aseprite"), false);
-  coin.set(c); brand.set(c);
-  slime.set(await decode(await fetchBytes("samples/slime.aseprite"), false));
+  const fire = await open(await bytes("samples/campfire.aseprite"), "campfire.aseprite");
+  if (fire) {
+    sheet(fire, "campfire");
+    paint($("pyFire"), fire.frames[0], fire.info.width, fire.info.height);
+  }
+  const c = await decode(await bytes("samples/coin.aseprite"), false);
+  coin.set(c); logo.set(c); logo2.set(c);
+  slime.set(await decode(await bytes("samples/slime.aseprite"), false));
 } catch (e) {
-  $("stageCaption").textContent = `The WebAssembly module did not load (${e.message ?? e}). The rest of the page still works.`;
+  $("dropHint").textContent = `The WebAssembly module did not load (${e.message ?? e}).`;
 }
 </script>
 </body>
