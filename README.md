@@ -2,7 +2,8 @@
 
 A headless pixel-art engine that reads `.aseprite` files, renders them exactly like Aseprite, and
 exports them — as a single small Rust binary (`hsprite`), with no Aseprite installation required.
-An MCP server for AI agents and a Lua scripting subset are on the roadmap.
+It also comes with an MCP server for AI agents, Lua scripting (Aseprite API subset), and Python
+and WebAssembly bindings.
 
 > **Status: early development.** Reading, rendering, PNG/GIF/APNG export, sprite sheets with
 > Aseprite-compatible JSON, writing `.aseprite`, palettes, color-mode conversion, an MCP server,
