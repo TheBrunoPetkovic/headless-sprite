@@ -78,3 +78,22 @@ a pixel map on four frames, adds a shadow layer and a tag, lints it, and exports
 [`demo/slime.gif`](demo/slime.gif), a sprite sheet with JSON, and `slime.aseprite`.
 
 ![slime](demo/slime.gif)
+
+## Under another Aseprite MCP server
+
+Servers that run the `aseprite` binary (`aseprite -b --script …`) usually read its location from
+`ASEPRITE_PATH`. Set it to `hsprite` in the server's environment and it runs without Aseprite:
+
+```json
+{
+  "mcpServers": {
+    "aseprite": {
+      "command": "…the server's own command…",
+      "env": { "ASEPRITE_PATH": "/path/to/hsprite" }
+    }
+  }
+}
+```
+
+Tested servers and the known differences are in
+[ADR 0005](decisions/0005-mcp-server-compat.md).

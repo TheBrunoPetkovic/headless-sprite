@@ -260,7 +260,7 @@
 </nav>
 
 <header class="hero wrap">
-  <a class="pill" href="#docs-agents"><b>New</b> MCP server for Claude Code, Codex and Cursor</a>
+  <a class="pill" href="#docs-servers"><b>New</b> Runs existing Aseprite MCP servers, no Aseprite needed</a>
   <h1>Let your agents<span>create the sprites.</span></h1>
   <p class="sub">headless-sprite is a pixel-art engine for <em>AI agents</em> and scripts. They draw, animate, check and export real <em>.aseprite</em> files from an MCP server, the command line, Lua, Python or the browser. No editor window needed.</p>
   <div class="cta">
@@ -426,6 +426,7 @@ spr:saveAs(<span class="y">"coin.aseprite"</span>)</pre>
       <div class="file">README.md</div>
       <ol>
         <li><a href="#docs-agents">AI agents</a></li>
+        <li><a href="#docs-servers">Aseprite MCP servers</a></li>
         <li><a href="#docs-cli">The command line</a></li>
         <li><a href="#docs-lua">Lua scripts</a></li>
         <li><a href="#docs-tested">Pixel-exact output</a></li>
@@ -443,6 +444,16 @@ spr:saveAs(<span class="y">"coin.aseprite"</span>)</pre>
 <span class="c"># also expose run_lua (scripts can read and write files)</span>
 <span class="p">$</span> hsprite mcp --allow-scripts</div>
         <p style="margin-top:16px"><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/mcp.md">Setup for every client and the pixel map format</a></p>
+      </article>
+      <article id="docs-servers">
+        <h3>Aseprite MCP servers</h3>
+        <p>Most Aseprite MCP servers call the <em>aseprite</em> binary, so they need Aseprite installed wherever the agent runs. Set <em>ASEPRITE_PATH</em> to <em>hsprite</em> in the server's environment and it runs without Aseprite: on a CI runner, in a container, on a laptop that never had it.</p>
+<div class="block"><span class="c">// MCP client config, next to the server's own command</span>
+"env": { "ASEPRITE_PATH": "/path/to/hsprite" }</div>
+        <p style="margin-top:16px">We run each server's own tests, or every tool when the tests mock Aseprite, with hsprite in its place:</p>
+<div class="block"><span class="ok">✓</span> diivi/aseprite-mcp   <span class="c">181 of 182 tests pass, 1 skipped (no font)</span>
+<span class="ok">✓</span> rkdfx/aseprite-mcp   <span class="c">every tool, pixels checked</span></div>
+        <p style="margin-top:16px"><a href="https://github.com/TheBrunoPetkovic/headless-sprite/blob/main/docs/decisions/0005-mcp-server-compat.md">What was tested and the known differences</a></p>
       </article>
       <article id="docs-cli">
         <h3>The command line</h3>
@@ -470,7 +481,7 @@ spr:saveAs(<span class="y">"coin.aseprite"</span>)</pre>
 <div class="block"><span class="ok">✓</span> Aseprite 1.2.25 test files        <span class="c">every frame pixel-identical</span>
 <span class="ok">✓</span> --sheet --data, hash and array    <span class="c">sheets and JSON match</span>
 <span class="ok">✓</span> Aseprite's own 19 test sprites    <span class="c">load and render, tilemaps too</span>
-<span class="todo">…</span> blend modes, tile flips           <span class="c">implemented, comparison pending</span></div>
+<span class="todo">…</span> blend modes, tile flips, filters  <span class="c">implemented, comparison pending</span></div>
       </article>
       <article id="docs-robust">
         <h3>Hard to break</h3>
@@ -512,8 +523,8 @@ test damaged_files_do_not_panic ... <span class="ok">ok</span>
     <div class="split" style="margin-bottom:28px"><h2>Questions</h2></div>
     <details><summary>How does an agent draw a sprite?</summary><p>Through MCP tools: it creates a sprite, draws with shapes or a text pixel map where each character is a color, asks for a rendered preview to see the result, runs lint to catch mistakes and exports PNG, GIF or a sprite sheet.</p></details>
     <details><summary>Do I need Aseprite installed?</summary><p>No, hsprite reads and writes .aseprite files itself, following the published file format, so an artist can pick up where the agent left off.</p></details>
-    <details><summary>Is the output the same as Aseprite's?</summary><p>For everything tested so far, yes: renders and sprite sheets match Aseprite's own test files pixel for pixel. Blend modes and tilemap flips are implemented and are waiting for the same comparison.</p></details>
-    <details><summary>Can my existing tool use it instead of Aseprite?</summary><p>If it calls aseprite -b with supported options, or runs Lua scripts that stay in the headless API, point it at hsprite (often through ASEPRITE_PATH). Unsupported options and commands fail with a message that names them.</p></details>
+    <details><summary>Is the output the same as Aseprite's?</summary><p>For everything tested so far, yes: renders and sprite sheets match Aseprite's own test files pixel for pixel. Blend modes and tilemap flips are implemented and are waiting for the same comparison. Color filters and JPEG export are our own and close, but not identical.</p></details>
+    <details><summary>Can my Aseprite MCP server or tool use it instead of Aseprite?</summary><p>Usually, yes. Set ASEPRITE_PATH to hsprite. The test suite of diivi/aseprite-mcp passes and every tool of rkdfx/aseprite-mcp works. Other tools work if they call aseprite -b with supported options or run Lua that stays in the headless API; anything unsupported fails with a message that names it.</p></details>
     <details><summary>Which agents work with the MCP server?</summary><p>Any MCP client: Claude Code, Codex, Cursor, Claude Desktop and others. It speaks MCP over stdio.</p></details>
     <details><summary>Is anything uploaded when I use this website?</summary><p>No. The page runs the engine as WebAssembly in your browser, and files you drop never leave your computer.</p></details>
     <details><summary>Is it free?</summary><p>Yes, under MIT or Apache-2.0. It is an independent project, not affiliated with Igara Studio.</p></details>

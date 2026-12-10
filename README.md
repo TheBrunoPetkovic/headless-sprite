@@ -22,7 +22,10 @@
 scripts: they draw, animate, check and export real `.aseprite` files without an editor window.
 One small Rust binary, `hsprite`.
 
-- **MCP server for AI agents.** Agents draw with text pixel maps and shapes, look at a rendered
+- **Engine for existing Aseprite MCP servers.** Servers that drive the `aseprite` binary run
+  unchanged when `ASEPRITE_PATH` points at `hsprite`, on machines without Aseprite.
+  [Tested servers](#run-aseprite-mcp-servers-without-aseprite).
+- **Its own MCP server for AI agents.** Agents draw with text pixel maps and shapes, look at a rendered
   preview, lint their work and export it. `claude mcp add hsprite -- hsprite mcp`
 - **CLI for pipelines.** Sprite sheets with JSON, PNG, GIF and APNG, layers, tags, slices,
   palettes and color modes. Compatible with `aseprite -b` build scripts.
@@ -33,6 +36,29 @@ One small Rust binary, `hsprite`.
 
 > **Status: preview.** Everything above works and is tested on Linux, macOS and Windows, but there
 > is no release yet: install from source. See [what has been verified](#compatibility).
+
+## Run Aseprite MCP servers without Aseprite
+
+Most Aseprite MCP servers work by calling `aseprite -b --script …` and need a licensed Aseprite
+installed wherever the agent runs. Point them at `hsprite` instead:
+
+```jsonc
+// in your MCP client config, next to the server's own command
+"env": { "ASEPRITE_PATH": "/path/to/hsprite" }          // `which hsprite` prints the path
+```
+
+We check this by running each server's own tests (or every tool, when the tests mock Aseprite)
+with `hsprite` in place of Aseprite:
+
+| Server | What ran | Result |
+|---|---|---|
+| [diivi/aseprite-mcp](https://github.com/diivi/aseprite-mcp) | its test suite | 181 of 182 passed, 1 skipped (needs a TrueType font) |
+| [rkdfx/aseprite-mcp](https://github.com/rkdfx/aseprite-mcp) | every tool, with pixel checks | 20 of 20 |
+
+Filters (`HueSaturation`, `BrightnessContrast`, `ConvolutionMatrix`) and JPEG output are our own
+implementations and are close to Aseprite's but not pixel-identical. Details and the choices we
+could not verify without Aseprite: [ADR 0005](docs/decisions/0005-mcp-server-compat.md). If a
+server you use fails, please open an issue with the script it sent.
 
 ## Why
 
@@ -81,7 +107,7 @@ hsprite -b hero.aseprite --script-param size=32 --script outline.lua --save-as o
 <details>
 <summary>Supported <code>aseprite -b</code> options</summary>
 
-`--save-as` (PNG, GIF, APNG, `.aseprite`), `--sheet`, `--data`, `--format`, `--sheet-type`,
+`--save-as` (PNG, GIF, APNG, JPEG, `.aseprite`), `--sheet`, `--data`, `--format`, `--sheet-type`,
 `--sheet-pack`, `--sheet-width/height/columns/rows`, `--border-padding`, `--shape-padding`,
 `--inner-padding`, `--trim`, `--trim-sprite`, `--trim-by-grid`, `--extrude`, `--merge-duplicates`,
 `--ignore-empty`, `--split-layers`, `--split-tags`, `--split-slices`, `--split-grid`, `--crop`,
@@ -103,7 +129,8 @@ spr:saveAs("coin.aseprite")
 ```
 
 Tools that generate Aseprite Lua can point `ASEPRITE_PATH` at `hsprite`, as long as their scripts
-stay within [the supported API](docs/lua.md).
+stay within [the supported API](docs/lua.md) (layers, cels, images, tilemaps, `app.useTool`, the
+common `app.command`s and filters).
 
 ```python
 import headless_sprite as hs                     # crates/hs-py, built with maturin
@@ -127,7 +154,8 @@ Output is compared with real Aseprite output, pixel by pixel and JSON field by f
 | ✅ | All frames of Aseprite 1.2.25's own test files render pixel-identically (RGBA, grayscale, indexed, groups, hidden layers, linked cels). |
 | ✅ | Sprite sheets and JSON (`--sheet --data`, hash and array, tags, layers, slices) match Aseprite's output for the same files. |
 | ✅ | All 19 sprites from Aseprite's test suite load and render, including tilemaps. |
-| ⏳ | Blend modes, layer opacity, z-index, tile flips and `--export-tileset` are implemented but not yet compared with Aseprite. `corpus/regen.sh` produces the reference output with a real Aseprite; contributions welcome. |
+| ✅ | Existing Aseprite MCP servers run on `hsprite` ([results](#run-aseprite-mcp-servers-without-aseprite)). |
+| ⏳ | Blend modes, layer opacity, z-index, tile flips, `--export-tileset`, filters and JPEG are implemented but not yet compared with Aseprite. `corpus/regen.sh` produces the reference output with a real Aseprite; contributions welcome. |
 
 Damaged or hostile files are rejected with an error instead of crashing; every test run fuzzes
 thousands of corrupted sprites ([details](docs/decisions/0004-robustness.md)).
@@ -139,7 +167,7 @@ thousands of corrupted sprites ([details](docs/decisions/0004-robustness.md)).
 | `hs-core` | Document model, editing, palettes and color modes; reads and writes `.aseprite` |
 | `hs-render` | Deterministic compositor: 19 blend modes, opacity, groups, z-index, indexed color, tilemaps |
 | `hs-export` | PNG, GIF, APNG, sprite-sheet layout, Aseprite-format JSON, file-name templates |
-| `hs-draw` | Pixels, lines, rectangles, ellipses, bucket fill, outline, color replace |
+| `hs-draw` | Pixels, lines, rectangles, ellipses, bucket fill, outline, color replace, filters |
 | `hs-cli` | The `hsprite` binary (also usable as a library) |
 | `hs-mcp` | MCP server |
 | `hs-script` | Lua 5.4 with a subset of Aseprite's scripting API |
