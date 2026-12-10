@@ -43,7 +43,7 @@ impl RgbaImage {
 
     /// True when every pixel is fully transparent.
     pub fn is_empty(&self) -> bool {
-        self.data.chunks_exact(4).all(|p| p[3] == 0)
+        self.data.as_chunks::<4>().0.iter().all(|p| p[3] == 0)
     }
 
     /// Bounding box `(x, y, w, h)` of non-transparent pixels, or `None` if empty.
