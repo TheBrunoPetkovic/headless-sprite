@@ -81,7 +81,8 @@
     border: 0; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
 
   /* The layered campfire */
-  .stage { position: relative; }
+  .hero > * { min-width: 0; }
+  .stage { position: relative; overflow-x: clip; padding: 0 4px; }
   .scene { position: relative; aspect-ratio: 1; width: 100%; max-width: 540px; margin-left: auto;
     perspective: 1600px; border-radius: 8px; }
   .scene.dropping { outline: 3px dashed var(--flame); outline-offset: 6px; }
@@ -170,7 +171,7 @@
   #toast.show { opacity: 1; }
 
   @media (max-width: 900px) {
-    .hero { grid-template-columns: 1fr; padding-top: 16px; }
+    .hero { grid-template-columns: minmax(0, 1fr); padding-top: 16px; }
     .scene, .stage-bar { margin: 0 auto; }
     .panel { grid-template-columns: 1fr; }
     .code { border-right: 0; border-bottom: 2px solid var(--sky); }
