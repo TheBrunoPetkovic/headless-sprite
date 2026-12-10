@@ -27,6 +27,10 @@ pub struct Layer {
     pub background: bool,
     pub reference: bool,
     pub collapsed: bool,
+    /// User-data color.
+    pub color: Option<Rgba>,
+    /// User-data text.
+    pub data: Option<String>,
 }
 
 impl Layer {
@@ -42,6 +46,8 @@ impl Layer {
             background: false,
             reference: false,
             collapsed: false,
+            color: None,
+            data: None,
         }
     }
 

@@ -1,12 +1,20 @@
-//! Exporters: PNG encoding and Aseprite-style file-name templates.
-//!
-//! Sprite sheets, JSON data, GIF and APNG follow in milestone M2.
+//! Exporters: PNG and GIF encoding, Aseprite-style file-name templates, sprite sheets and their
+//! JSON data.
 
 mod filename;
+mod gif_io;
+mod json;
 mod png_io;
+mod sheet;
 
 pub use filename::{FilenameContext, expand_template, sequence_path};
+pub use gif_io::write_gif;
+pub use json::{
+    DataFormat, JsonLayer, JsonMeta, JsonSlice, JsonSliceKey, JsonTag, blend_mode_json_name,
+    json_layers, json_slices, json_tags, write_json,
+};
 pub use png_io::{encode_png, read_png, write_png};
+pub use sheet::{PlacedFrame, Rect, Sheet, SheetItem, SheetOptions, SheetType, build_sheet};
 
 /// Errors produced while exporting.
 #[derive(Debug, thiserror::Error)]

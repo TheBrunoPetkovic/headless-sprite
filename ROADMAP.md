@@ -50,12 +50,17 @@ M6                                                          ██████�
 
 ## M2 — Sprite sheetovi i JSON → **v0.1** (tjedni 4–5)
 
-- [ ] `--sheet` s tipovima horizontal, vertical, rows, columns, packed (rect packer)
-- [ ] `--data` u `json-hash` i `json-array`, polja identična Asepriteovim (frames, meta, frameTags, layers, slices)
-- [ ] Padding (`--border/shape/inner-padding`), `--extrude`, `--merge-duplicates`, `--ignore-empty`
-- [ ] `--trim`, `--trim-sprite`, `--trim-by-grid`, `--crop`, `--slice`
-- [ ] `--split-layers`, `--split-tags`, `--split-slices`, `--split-grid`, `--filename-format`, `--tagname-format`
-- [ ] GIF i APNG izvoz animacije (trajanje po frameu, tag loop smjer)
+- [x] `--sheet` s tipovima horizontal, vertical, rows, columns, packed (shelf packer)
+- [x] `--data` u `json-hash` i `json-array`, polja identična Asepriteovim (frames, meta, frameTags, layers, slices) — potvrđeno na 1.2.25 korpusu
+- [x] Padding (`--border/shape/inner-padding`), `--extrude`, `--merge-duplicates`, `--ignore-empty`
+- [x] `--trim`, `--trim-sprite`, `--crop`, `--slice`
+- [ ] `--trim-by-grid`
+- [x] `--split-layers`, `--split-tags`, `--split-slices`, `--filename-format`
+- [ ] `--split-grid`, `--tagname-format`
+- [x] GIF izvoz animacije (trajanje po frameu)
+- [ ] APNG; GIF poštuje smjer taga (reverse/ping-pong)
+- [x] `hsprite sheet` podnaredba (prijateljskije opcije, isti engine)
+- [ ] Potvrditi layout opcije na golden korpusu (`regen.sh` → `expected/layout`)
 - [ ] Benchmark vs `aseprite -b`, Docker image (`FROM scratch`), Homebrew tap, prebuilt binaryji (cargo-dist)
 
 **Izlaz:** sheet + JSON identični za cijeli korpus.

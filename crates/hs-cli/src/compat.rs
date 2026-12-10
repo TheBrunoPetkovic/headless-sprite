@@ -1,14 +1,21 @@
 //! `aseprite -b` compatible argument processing.
 //!
-//! Options are applied left to right. Options that describe how to open a file (`--layer`,
-//! `--tag`, `--split-layers`, `--list-*`, …) are collected and consumed by the next file name.
-//! `--save-as` acts on the last opened sprite; `--scale` on every sprite opened so far.
+//! Options are applied left to right. Options that describe how to open or split a file
+//! (`--layer`, `--tag`, `--split-layers`, `--slice`, …) are collected and consumed by the next
+//! file name. `--save-as` acts on the last opened sprite; `--scale` on every sprite opened so far.
+//! Sprite-sheet options (`--sheet`, `--data`, `--sheet-type`, …) are global and the sheet is
+//! written once all arguments have been read, from every sprite that was opened.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use hs_core::{LayerKind, Sprite};
-use hs_export::{FilenameContext, expand_template, sequence_path, write_png};
-use hs_render::render_frame;
+use hs_export::{
+    DataFormat, FilenameContext, JsonMeta, Rect, SheetItem, SheetOptions, SheetType, build_sheet,
+    expand_template, json_layers, json_slices, json_tags, sequence_path, write_gif, write_json,
+    write_png,
+};
+use hs_render::{RenderOptions, RgbaImage, layer_is_rendered, render_frame};
 
 use crate::select::{Selection, parse_range, parse_scale};
 use crate::{CliError, CliResult, print_help, print_version};
@@ -18,6 +25,10 @@ use crate::{CliError, CliResult, print_help, print_version};
 struct Pending {
     sel: Selection,
     split_layers: bool,
+    split_tags: bool,
+    split_slices: bool,
+    crop: Option<Rect>,
+    slice: Option<String>,
     list_layers: bool,
     list_hierarchy: bool,
     list_tags: bool,
@@ -29,56 +40,61 @@ struct Doc {
     sprite: Sprite,
     sel: Selection,
     split_layers: bool,
+    split_tags: bool,
+    split_slices: bool,
+    crop: Option<Rect>,
+    slice: Option<String>,
     scale: f64,
+}
+
+#[derive(Default)]
+struct Global {
+    ignore_empty: bool,
+    filename_format: Option<String>,
+    verbose: bool,
+    trim: bool,
+    trim_sprite: bool,
+    sheet: Option<PathBuf>,
+    /// `Some("")` writes the JSON to stdout.
+    data: Option<String>,
+    format: DataFormat,
+    sheet_opts: SheetOptions,
+    list_layers: bool,
+    list_tags: bool,
+    list_slices: bool,
 }
 
 #[derive(Default)]
 struct State {
     pending: Pending,
     docs: Vec<Doc>,
-    ignore_empty: bool,
-    filename_format: Option<String>,
-    verbose: bool,
+    g: Global,
+    /// `--data` appears somewhere: `--list-*` goes into the JSON instead of stdout.
+    data_requested: bool,
 }
 
 /// Options that exist in Aseprite but are not implemented yet, with their milestone.
-const LATER: &[(&str, &str, bool)] = &[
-    // (option, milestone, takes a value)
-    ("--sheet", "M2", true),
-    ("--data", "M2", true),
-    ("--format", "M2", true),
-    ("--sheet-type", "M2", true),
-    ("--sheet-width", "M2", true),
-    ("--sheet-height", "M2", true),
-    ("--sheet-columns", "M2", true),
-    ("--sheet-rows", "M2", true),
-    ("--sheet-pack", "M2", false),
-    ("--border-padding", "M2", true),
-    ("--shape-padding", "M2", true),
-    ("--inner-padding", "M2", true),
-    ("--extrude", "M2", false),
-    ("--merge-duplicates", "M2", false),
-    ("--split-tags", "M2", false),
-    ("--split-slices", "M2", false),
-    ("--split-grid", "M2", false),
-    ("--trim", "M2", false),
-    ("--trim-sprite", "M2", false),
-    ("--trim-by-grid", "M2", false),
-    ("--crop", "M2", true),
-    ("--slice", "M2", true),
-    ("--tagname-format", "M2", true),
-    ("--palette", "M3", true),
-    ("--color-mode", "M3", true),
-    ("--dithering-algorithm", "M3", true),
-    ("--dithering-matrix", "M3", true),
-    ("--script", "M5", true),
-    ("--script-param", "M5", true),
-    ("--shell", "later", false),
-    ("--export-tileset", "M6", false),
+const LATER: &[(&str, &str)] = &[
+    ("--trim-by-grid", "M2"),
+    ("--split-grid", "M2"),
+    ("--tagname-format", "M2"),
+    ("--palette", "M3"),
+    ("--color-mode", "M3"),
+    ("--dithering-algorithm", "M3"),
+    ("--dithering-matrix", "M3"),
+    ("--script", "M5"),
+    ("--script-param", "M5"),
+    ("--shell", "later"),
+    ("--export-tileset", "M6"),
 ];
 
 pub fn run(args: &[String]) -> CliResult {
-    let mut st = State::default();
+    let mut st = State {
+        data_requested: args
+            .iter()
+            .any(|a| matches!(split_option(a).0.as_str(), "--data")),
+        ..Default::default()
+    };
     let mut i = 0;
     while i < args.len() {
         let raw = &args[i];
@@ -96,10 +112,12 @@ pub fn run(args: &[String]) -> CliResult {
             i += 1;
             Ok(v)
         };
+        let g = &mut st.g;
+        let p = &mut st.pending;
         match name.as_str() {
             "-b" | "--batch" | "--noinapp" | "--debug" => {}
-            "-v" | "--verbose" => st.verbose = true,
-            "-p" | "--preview" => return Err(CliError::not_yet("--preview", "M2")),
+            "-v" | "--verbose" => g.verbose = true,
+            "-p" | "--preview" => return Err(CliError::not_yet("--preview", "later")),
             "-?" | "-h" | "--help" => {
                 print_help();
                 return Ok(());
@@ -110,7 +128,7 @@ pub fn run(args: &[String]) -> CliResult {
             }
             "--save-as" => {
                 let out = value()?;
-                save_as(&mut st, Path::new(&out))?;
+                save_as(&st, Path::new(&out))?;
             }
             "--scale" => {
                 let f = parse_scale(&value()?)?;
@@ -118,27 +136,81 @@ pub fn run(args: &[String]) -> CliResult {
                     d.scale *= f;
                 }
             }
-            "--layer" | "--import-layer" => st.pending.sel.layers.push(value()?),
-            "--ignore-layer" => st.pending.sel.ignore_layers.push(value()?),
-            "--all-layers" => st.pending.sel.all_layers = true,
-            "--split-layers" => st.pending.split_layers = true,
-            "--tag" | "--frame-tag" => st.pending.sel.tag = Some(value()?),
-            "--frame-range" => st.pending.sel.frame_range = Some(parse_range(&value()?)?),
-            "--oneframe" => st.pending.sel.one_frame = true,
-            "--ignore-empty" => st.ignore_empty = true,
-            "--filename-format" => st.filename_format = Some(value()?),
-            "--list-layers" => st.pending.list_layers = true,
-            "--list-layer-hierarchy" => st.pending.list_hierarchy = true,
-            "--list-tags" => st.pending.list_tags = true,
-            "--list-slices" => st.pending.list_slices = true,
+            // Per-file options.
+            "--layer" | "--import-layer" => p.sel.layers.push(value()?),
+            "--ignore-layer" => p.sel.ignore_layers.push(value()?),
+            "--all-layers" => p.sel.all_layers = true,
+            "--split-layers" => p.split_layers = true,
+            "--split-tags" => p.split_tags = true,
+            "--split-slices" => p.split_slices = true,
+            "--tag" | "--frame-tag" => p.sel.tag = Some(value()?),
+            "--frame-range" => p.sel.frame_range = Some(parse_range(&value()?)?),
+            "--oneframe" => p.sel.one_frame = true,
+            "--crop" => p.crop = Some(parse_rect(&value()?)?),
+            "--slice" => p.slice = Some(value()?),
+            "--list-layers" => {
+                p.list_layers = true;
+                g.list_layers = true;
+            }
+            "--list-layer-hierarchy" => {
+                p.list_hierarchy = true;
+                g.list_layers = true;
+            }
+            "--list-tags" => {
+                p.list_tags = true;
+                g.list_tags = true;
+            }
+            "--list-slices" => {
+                p.list_slices = true;
+                g.list_slices = true;
+            }
+            // Global options.
+            "--ignore-empty" => {
+                g.ignore_empty = true;
+                g.sheet_opts.ignore_empty = true;
+            }
+            "--filename-format" => g.filename_format = Some(value()?),
+            "--trim" => g.trim = true,
+            "--trim-sprite" => g.trim_sprite = true,
+            "--sheet" => g.sheet = Some(PathBuf::from(value()?)),
+            "--data" => g.data = Some(value()?),
+            "--format" => {
+                let v = value()?;
+                g.format = DataFormat::parse(&v).ok_or_else(|| {
+                    CliError::usage(format!(
+                        "--format must be json-hash or json-array (got '{v}')"
+                    ))
+                })?;
+            }
+            "--sheet-type" => {
+                let v = value()?;
+                g.sheet_opts.sheet_type = SheetType::parse(&v).ok_or_else(|| {
+                    CliError::usage(format!(
+                        "--sheet-type must be horizontal, vertical, rows, columns or packed (got '{v}')"
+                    ))
+                })?;
+            }
+            "--sheet-pack" => g.sheet_opts.sheet_type = SheetType::Packed,
+            "--sheet-width" => g.sheet_opts.width = parse_u32(&name, &value()?)?,
+            "--sheet-height" => g.sheet_opts.height = parse_u32(&name, &value()?)?,
+            "--sheet-columns" => g.sheet_opts.columns = parse_u32(&name, &value()?)?,
+            "--sheet-rows" => g.sheet_opts.rows = parse_u32(&name, &value()?)?,
+            "--border-padding" => g.sheet_opts.border_padding = parse_u32(&name, &value()?)?,
+            "--shape-padding" => g.sheet_opts.shape_padding = parse_u32(&name, &value()?)?,
+            "--inner-padding" => g.sheet_opts.inner_padding = parse_u32(&name, &value()?)?,
+            "--extrude" => g.sheet_opts.extrude = true,
+            "--merge-duplicates" => g.sheet_opts.merge_duplicates = true,
             n if n.starts_with('-') && n.len() > 1 => {
-                if let Some((opt, ms, _)) = LATER.iter().find(|(o, _, _)| *o == n) {
+                if let Some((opt, ms)) = LATER.iter().find(|(o, _)| *o == n) {
                     return Err(CliError::not_yet(opt, ms));
                 }
                 return Err(CliError::usage(format!("unknown option {n} (see --help)")));
             }
             _ => open(&mut st, raw)?,
         }
+    }
+    if st.g.sheet.is_some() || st.g.data.is_some() {
+        export_sheet(&st)?;
     }
     Ok(())
 }
@@ -159,43 +231,227 @@ fn split_option(arg: &str) -> (String, Option<String>) {
     }
 }
 
+fn parse_u32(name: &str, v: &str) -> CliResult<u32> {
+    v.trim()
+        .parse()
+        .map_err(|_| CliError::usage(format!("{name} expects a whole number (got '{v}')")))
+}
+
+/// `x,y,width,height`
+fn parse_rect(v: &str) -> CliResult<Rect> {
+    let parts: Vec<&str> = v.split(',').map(str::trim).collect();
+    let bad = || CliError::usage(format!("--crop expects x,y,width,height (got '{v}')"));
+    if parts.len() != 4 {
+        return Err(bad());
+    }
+    Ok(Rect {
+        x: parts[0].parse().map_err(|_| bad())?,
+        y: parts[1].parse().map_err(|_| bad())?,
+        w: parts[2].parse().map_err(|_| bad())?,
+        h: parts[3].parse().map_err(|_| bad())?,
+    })
+}
+
 fn open(st: &mut State, file: &str) -> CliResult {
-    let pending = std::mem::take(&mut st.pending);
+    let p = std::mem::take(&mut st.pending);
     let sprite = Sprite::open(file)?;
-    if st.verbose {
+    if st.g.verbose {
         eprintln!("hsprite: opened {file}");
     }
-    if pending.list_layers {
-        for layer in sprite.layers.iter().filter(|l| !l.is_group()) {
-            println!("{}", layer.name);
+    if !st.data_requested {
+        let opts = p.sel.render_options(&sprite)?;
+        if p.list_layers {
+            for i in 0..sprite.layers.len() {
+                if !sprite.layers[i].is_group() && layer_is_rendered(&sprite, &opts, i) {
+                    println!("{}", sprite.layers[i].name);
+                }
+            }
         }
-    }
-    if pending.list_hierarchy {
-        for i in 0..sprite.layers.len() {
-            println!("{}", sprite.layer_path(i));
+        if p.list_hierarchy {
+            for i in 0..sprite.layers.len() {
+                if layer_is_rendered(&sprite, &opts, i) {
+                    println!("{}", sprite.layer_path(i));
+                }
+            }
         }
-    }
-    if pending.list_tags {
-        for t in &sprite.tags {
-            println!("{}", t.name);
+        if p.list_tags {
+            for t in &sprite.tags {
+                println!("{}", t.name);
+            }
         }
-    }
-    if pending.list_slices {
-        for s in &sprite.slices {
-            println!("{}", s.name);
+        if p.list_slices {
+            for s in &sprite.slices {
+                println!("{}", s.name);
+            }
         }
     }
     st.docs.push(Doc {
         path: PathBuf::from(file),
         sprite,
-        sel: pending.sel,
-        split_layers: pending.split_layers,
+        sel: p.sel,
+        split_layers: p.split_layers,
+        split_tags: p.split_tags,
+        split_slices: p.split_slices,
+        crop: p.crop,
+        slice: p.slice,
         scale: 1.0,
     });
     Ok(())
 }
 
-fn save_as(st: &mut State, out: &Path) -> CliResult {
+/// One image to export, before trimming.
+struct Item {
+    image: RgbaImage,
+    frame: usize,
+    layer: Option<usize>,
+    tag: Option<usize>,
+    slice: Option<String>,
+    duration: u32,
+    /// Index of this item's (layer, tag, slice) group, for GIFs and sequence numbering.
+    group: usize,
+    /// Position inside its group.
+    index_in_group: usize,
+}
+
+/// How to split one document.
+#[derive(Clone, Copy, Default)]
+struct Splits {
+    layers: bool,
+    tags: bool,
+    slices: bool,
+}
+
+/// Renders the items of a document: one per frame, multiplied by the requested splits.
+fn doc_items(doc: &Doc, splits: Splits, ignore_empty: bool) -> CliResult<Vec<Item>> {
+    let sprite = &doc.sprite;
+    let frames = doc.sel.frames(sprite)?;
+    let base = doc.sel.render_options(sprite)?;
+
+    let layer_passes: Vec<(Option<usize>, RenderOptions)> = if splits.layers {
+        (0..sprite.layers.len())
+            .filter(|&i| {
+                sprite.layers[i].kind != LayerKind::Group && layer_is_rendered(sprite, &base, i)
+            })
+            .map(|i| {
+                let mut o = base.clone();
+                o.only_layers = Some(vec![i]);
+                (Some(i), o)
+            })
+            .collect()
+    } else {
+        vec![(None, base)]
+    };
+
+    let tag_passes: Vec<(Option<usize>, Vec<usize>)> = if splits.tags && !sprite.tags.is_empty() {
+        sprite
+            .tags
+            .iter()
+            .enumerate()
+            .map(|(ti, t)| {
+                let fs = frames
+                    .iter()
+                    .copied()
+                    .filter(|f| (t.from..=t.to).contains(f))
+                    .collect();
+                (Some(ti), fs)
+            })
+            .collect()
+    } else {
+        vec![(None, frames)]
+    };
+
+    let slice_passes: Vec<Option<String>> = if splits.slices {
+        sprite.slices.iter().map(|s| Some(s.name.clone())).collect()
+    } else {
+        vec![doc.slice.clone()]
+    };
+    if let Some(name) = &doc.slice
+        && sprite.find_slice(name).is_none()
+    {
+        return Err(CliError::runtime(format!("slice '{name}' not found")));
+    }
+
+    let mut items = Vec::new();
+    let mut group = 0;
+    for (layer, opts) in &layer_passes {
+        for (tag, tag_frames) in &tag_passes {
+            for slice in &slice_passes {
+                let mut index_in_group = 0;
+                for &f in tag_frames {
+                    let mut img = render_frame(sprite, f, opts);
+                    if let Some(name) = slice {
+                        let key = sprite.find_slice(name).and_then(|s| s.key_at(f));
+                        let Some(k) = key else { continue };
+                        img = img.crop(k.x, k.y, k.width, k.height);
+                    } else if let Some(r) = doc.crop {
+                        img = img.crop(r.x, r.y, r.w, r.h);
+                    }
+                    if ignore_empty && img.is_empty() {
+                        continue;
+                    }
+                    items.push(Item {
+                        image: img.scale(doc.scale),
+                        frame: f,
+                        layer: *layer,
+                        tag: *tag,
+                        slice: if splits.slices { slice.clone() } else { None },
+                        duration: sprite.frames[f].duration_ms,
+                        group,
+                        index_in_group,
+                    });
+                    index_in_group += 1;
+                }
+                group += 1;
+            }
+        }
+    }
+    Ok(items)
+}
+
+fn context(doc: &Doc, item: &Item, output: Option<&Path>) -> FilenameContext {
+    let sprite = &doc.sprite;
+    let tag = item.tag.map(|t| &sprite.tags[t]).or_else(|| {
+        sprite
+            .tags
+            .iter()
+            .find(|t| t.from <= item.frame && item.frame <= t.to)
+    });
+    FilenameContext {
+        source: doc.path.clone(),
+        layer: item.layer.map(|i| sprite.layers[i].name.clone()),
+        group: item
+            .layer
+            .and_then(|i| sprite.layers[i].parent)
+            .map(|p| sprite.layers[p].name.clone()),
+        tag: tag.map(|t| t.name.clone()),
+        slice: item.slice.clone(),
+        frame: item.frame,
+        tag_frame: tag.map_or(0, |t| item.frame.saturating_sub(t.from)),
+        duration: item.duration,
+        output: output.map(Path::to_path_buf),
+    }
+}
+
+/// Bounding box of the non-transparent pixels of all items (for `--trim-sprite`).
+fn union_bounds(items: &[Item]) -> Option<Rect> {
+    let mut acc: Option<(u32, u32, u32, u32)> = None;
+    for it in items {
+        if let Some((x, y, w, h)) = it.image.opaque_bounds() {
+            acc = Some(match acc {
+                None => (x, y, x + w, y + h),
+                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x + w), y1.max(y + h)),
+            });
+        }
+    }
+    acc.map(|(x0, y0, x1, y1)| Rect {
+        x: x0 as i32,
+        y: y0 as i32,
+        w: x1 - x0,
+        h: y1 - y0,
+    })
+}
+
+fn save_as(st: &State, out: &Path) -> CliResult {
     let doc = st
         .docs
         .last()
@@ -205,14 +461,16 @@ fn save_as(st: &mut State, out: &Path) -> CliResult {
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "png" => save_png(st, doc, out),
+        "png" | "gif" => save_images(st, doc, out, ext == "gif"),
         "aseprite" | "ase" => {
             let unchanged = doc.scale == 1.0
                 && doc.sel.layers.is_empty()
                 && doc.sel.ignore_layers.is_empty()
                 && doc.sel.tag.is_none()
                 && doc.sel.frame_range.is_none()
-                && !doc.sel.one_frame;
+                && !doc.sel.one_frame
+                && doc.crop.is_none()
+                && doc.slice.is_none();
             if !unchanged {
                 return Err(CliError::not_yet("saving a modified .aseprite", "M3"));
             }
@@ -222,98 +480,236 @@ fn save_as(st: &mut State, out: &Path) -> CliResult {
             std::fs::copy(&doc.path, out)?;
             Ok(())
         }
-        "gif" => Err(CliError::not_yet("--save-as .gif", "M2")),
         other => Err(CliError::usage(format!(
-            "cannot save as '.{other}' (supported now: .png, .aseprite)"
+            "cannot save as '.{other}' (supported now: .png, .gif, .aseprite)"
         ))),
     }
 }
 
-fn save_png(st: &State, doc: &Doc, out: &Path) -> CliResult {
-    let sprite = &doc.sprite;
-    let frames = doc.sel.frames(sprite)?;
+fn save_images(st: &State, doc: &Doc, out: &Path, gif: bool) -> CliResult {
     let out_str = out.to_string_lossy().into_owned();
-    let template = st
-        .filename_format
-        .clone()
-        .unwrap_or_else(|| out_str.clone());
-    let split = doc.split_layers || template.contains("{layer}");
-
-    // (layer index, render options) pairs: one pass, or one per visible image layer.
-    let base = doc.sel.render_options(sprite)?;
-    let mut passes = Vec::new();
-    if split {
-        for i in 0..sprite.layers.len() {
-            let l = &sprite.layers[i];
-            if l.kind == LayerKind::Group || l.reference {
-                continue;
-            }
-            if !(base.include_hidden || sprite.is_effectively_visible(i)) {
-                continue;
-            }
-            if base
-                .exclude_layers
-                .iter()
-                .any(|&e| sprite.is_ancestor_or_self(e, i))
-            {
-                continue;
-            }
-            if let Some(only) = &base.only_layers
-                && !only.iter().any(|&o| sprite.is_ancestor_or_self(o, i))
-            {
-                continue;
-            }
-            let mut opts = base.clone();
-            opts.only_layers = Some(vec![i]);
-            passes.push((Some(i), opts));
+    let template =
+        st.g.filename_format
+            .clone()
+            .unwrap_or_else(|| out_str.clone());
+    let splits = Splits {
+        layers: doc.split_layers || template.contains("{layer}"),
+        tags: doc.split_tags || template.contains("{tag}"),
+        slices: doc.split_slices || template.contains("{slice}"),
+    };
+    let mut items = doc_items(doc, splits, st.g.ignore_empty)?;
+    if st.g.trim_sprite
+        && let Some(r) = union_bounds(&items)
+    {
+        for it in &mut items {
+            it.image = it.image.crop(r.x, r.y, r.w, r.h);
         }
-    } else {
-        passes.push((None, base));
+    }
+    if st.g.trim {
+        for it in &mut items {
+            if let Some((x, y, w, h)) = it.image.opaque_bounds() {
+                it.image = it.image.crop(x as i32, y as i32, w, h);
+            }
+        }
     }
 
     let has_placeholders = template.contains('{');
-    for (layer, opts) in &passes {
-        for (n, &f) in frames.iter().enumerate() {
-            let img = render_frame(sprite, f, opts);
-            if st.ignore_empty && img.is_empty() {
-                continue;
-            }
-            let img = img.scale(doc.scale);
-            let tag = sprite.tags.iter().find(|t| t.from <= f && f <= t.to);
-            let ctx = FilenameContext {
-                source: doc.path.clone(),
-                layer: layer.map(|i| sprite.layers[i].name.clone()),
-                group: layer
-                    .and_then(|i| sprite.layers[i].parent)
-                    .map(|p| sprite.layers[p].name.clone()),
-                tag: tag.map(|t| t.name.clone()),
-                slice: None,
-                frame: f,
-                tag_frame: tag.map_or(0, |t| f - t.from),
-                duration: sprite.frames[f].duration_ms,
-                output: Some(out.to_path_buf()),
-            };
-            // TODO(corpus): confirm default split-layer naming against Aseprite output.
-            let path = if has_placeholders {
-                PathBuf::from(expand_template(&template, &ctx))
-            } else if let Some(name) = &ctx.layer {
-                let stem = out.file_stem().unwrap_or_default().to_string_lossy();
-                let ext = out.extension().unwrap_or_default().to_string_lossy();
-                let file = if frames.len() > 1 {
-                    format!("{stem} ({name}) {}.{ext}", n + 1)
-                } else {
-                    format!("{stem} ({name}).{ext}")
-                };
-                out.with_file_name(file)
-            } else if frames.len() > 1 {
-                sequence_path(out, n)
+    let group_sizes = items.iter().fold(BTreeMap::new(), |mut m, it| {
+        *m.entry(it.group).or_insert(0usize) += 1;
+        m
+    });
+
+    let path_for = |it: &Item| -> PathBuf {
+        let ctx = context(doc, it, Some(out));
+        if has_placeholders {
+            return PathBuf::from(expand_template(&template, &ctx));
+        }
+        let many = group_sizes[&it.group] > 1 && !gif;
+        let stem = out.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = out.extension().unwrap_or_default().to_string_lossy();
+        let mut name = stem.to_string();
+        if let Some(l) = &ctx.layer {
+            name.push_str(&format!(" ({l})"));
+        }
+        if splits.tags
+            && let Some(t) = &ctx.tag
+        {
+            name.push_str(&format!(" #{t}"));
+        }
+        if let Some(s) = &ctx.slice {
+            name.push_str(&format!(" ({s})"));
+        }
+        // TODO(corpus): confirm default names for split exports against Aseprite output.
+        if name == stem {
+            let plain = out.to_path_buf();
+            return if many {
+                sequence_path(&plain, it.index_in_group)
             } else {
-                out.to_path_buf()
+                plain
             };
-            if st.verbose {
+        }
+        if many {
+            name.push_str(&format!(" {}", it.index_in_group + 1));
+        }
+        out.with_file_name(format!("{name}.{ext}"))
+    };
+
+    if gif {
+        let mut groups: BTreeMap<usize, (PathBuf, Vec<(RgbaImage, u32)>)> = BTreeMap::new();
+        for it in items {
+            let path = path_for(&it);
+            groups
+                .entry(it.group)
+                .or_insert_with(|| (path, Vec::new()))
+                .1
+                .push((it.image, it.duration));
+        }
+        for (_, (path, frames)) in groups {
+            if st.g.verbose {
                 eprintln!("hsprite: writing {}", path.display());
             }
-            write_png(&img, &path)?;
+            // Frames of different sizes (after --trim) are padded to the largest.
+            let w = frames.iter().map(|f| f.0.width).max().unwrap_or(1);
+            let h = frames.iter().map(|f| f.0.height).max().unwrap_or(1);
+            let frames: Vec<_> = frames
+                .into_iter()
+                .map(|(img, d)| (img.crop(0, 0, w, h), d))
+                .collect();
+            write_gif(&frames, &path)?;
+        }
+        return Ok(());
+    }
+
+    for it in &items {
+        let path = path_for(it);
+        if st.g.verbose {
+            eprintln!("hsprite: writing {}", path.display());
+        }
+        write_png(&it.image, &path)?;
+    }
+    Ok(())
+}
+
+/// Default JSON frame name: `{title}[ ({layer})][ #{tag}][ ({slice})][ {frame}].{extension}`.
+fn default_frame_name(doc: &Doc, it: &Item, splits: Splits, many_frames: bool) -> String {
+    let mut fmt = String::from("{title}");
+    if splits.layers {
+        fmt.push_str(" ({layer})");
+    }
+    if splits.tags {
+        fmt.push_str(" #{tag}");
+    }
+    if splits.slices {
+        fmt.push_str(" ({slice})");
+    }
+    if many_frames {
+        fmt.push_str(" {frame}");
+    }
+    fmt.push_str(".{extension}");
+    expand_template(&fmt, &context(doc, it, None))
+}
+
+fn export_sheet(st: &State) -> CliResult {
+    let g = &st.g;
+    let mut sheet_items = Vec::new();
+    let mut tags = Vec::new();
+    let mut layers = Vec::new();
+    let mut slices = Vec::new();
+
+    for doc in &st.docs {
+        let splits = Splits {
+            layers: doc.split_layers,
+            tags: doc.split_tags,
+            slices: doc.split_slices,
+        };
+        let items = doc_items(doc, splits, false)?;
+        let trim_rect = if g.trim_sprite {
+            union_bounds(&items)
+        } else {
+            None
+        };
+        let many_frames = doc.sprite.frames.len() > 1;
+        let offset = sheet_items.len();
+
+        // Tags refer to positions in the frame list of this sheet.
+        let positions: Vec<usize> = items
+            .iter()
+            .filter(|it| it.group == 0)
+            .map(|it| it.frame)
+            .collect();
+        if g.list_tags {
+            for mut t in json_tags(&doc.sprite, 0) {
+                let inside: Vec<usize> = positions
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| (t.from..=t.to).contains(*f))
+                    .map(|(p, _)| p)
+                    .collect();
+                if let (Some(&a), Some(&b)) = (inside.first(), inside.last()) {
+                    t.from = offset + a;
+                    t.to = offset + b;
+                    tags.push(t);
+                }
+            }
+        }
+        if g.list_layers {
+            let opts = doc.sel.render_options(&doc.sprite)?;
+            layers.extend(json_layers(&doc.sprite, |i| {
+                layer_is_rendered(&doc.sprite, &opts, i)
+            }));
+        }
+        if g.list_slices {
+            slices.extend(json_slices(&doc.sprite, doc.scale));
+        }
+
+        for it in items {
+            let filename = match &g.filename_format {
+                Some(fmt) => expand_template(fmt, &context(doc, &it, None)),
+                None => default_frame_name(doc, &it, splits, many_frames),
+            };
+            let canvas = (it.image.width, it.image.height);
+            let mut item = SheetItem::new(it.image, filename, it.duration);
+            if let Some(r) = trim_rect {
+                item.image = item.image.crop(r.x, r.y, r.w, r.h);
+                item.canvas = Some(((r.x, r.y), canvas));
+            }
+            sheet_items.push(item);
+        }
+    }
+
+    let mut opts = g.sheet_opts.clone();
+    opts.trim = g.trim;
+    let sheet = build_sheet(&sheet_items, &opts);
+
+    if let Some(path) = &g.sheet {
+        if g.verbose {
+            eprintln!("hsprite: writing {}", path.display());
+        }
+        write_png(&sheet.image, path)?;
+    }
+    if let Some(data) = &g.data {
+        let meta = JsonMeta {
+            image: g
+                .sheet
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned()),
+            format: "RGBA8888".into(),
+            size: (sheet.image.width, sheet.image.height),
+            scale: st.docs.first().map_or(1.0, |d| d.scale),
+            frame_tags: g.list_tags.then_some(tags),
+            layers: g.list_layers.then_some(layers),
+            slices: g.list_slices.then_some(slices),
+        };
+        let text = write_json(&sheet.frames, &meta, g.format);
+        if data.is_empty() {
+            print!("{text}");
+        } else {
+            let path = Path::new(data);
+            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(path, text)?;
         }
     }
     Ok(())
@@ -335,5 +731,19 @@ mod tests {
             split_option("file.aseprite"),
             ("file.aseprite".into(), None)
         );
+    }
+
+    #[test]
+    fn crop_rect() {
+        assert_eq!(
+            parse_rect("1, 2,3,4").unwrap(),
+            Rect {
+                x: 1,
+                y: 2,
+                w: 3,
+                h: 4
+            }
+        );
+        assert!(parse_rect("1,2,3").is_err());
     }
 }

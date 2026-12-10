@@ -4,8 +4,8 @@ A headless pixel-art engine that reads `.aseprite` files, renders them exactly l
 exports them — as a single small Rust binary (`hsprite`), with no Aseprite installation required.
 An MCP server for AI agents and a Lua scripting subset are on the roadmap.
 
-> **Status: early development (milestone M1).** Reading, rendering and PNG export work.
-> Sprite sheets + JSON, GIF, writing `.aseprite`, MCP and Lua are not done yet.
+> **Status: early development (milestone M2).** Reading, rendering, PNG/GIF export and sprite
+> sheets with Aseprite-compatible JSON work. Writing `.aseprite`, MCP and Lua are not done yet.
 > See [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md).
 
 ## Why
@@ -13,7 +13,7 @@ An MCP server for AI agents and a Lua scripting subset are on the roadmap.
 Every tool that automates `.aseprite` files today — game build pipelines and the many pixel-art
 MCP servers — shells out to a locally installed Aseprite in batch mode, which needs a license or a
 self-compiled build on every machine and CI runner. `hsprite` aims to be a drop-in replacement for
-`aseprite -b`, in one ~0.7 MB binary that runs anywhere.
+`aseprite -b`, in one ~1 MB binary that runs anywhere.
 
 ## Quick start
 
@@ -26,17 +26,25 @@ hsprite info hero.aseprite --json
 hsprite render hero.aseprite -o hero.png --scale 4
 hsprite render hero.aseprite -o walk_{frame01}.png --tag walk
 
+# sprite sheet + JSON for a game engine (packed, trimmed, tags/layers/slices in the JSON)
+hsprite sheet art/*.aseprite -o atlas.png --data atlas.json --trim --padding 1
+
 # aseprite -b compatible (options are processed left to right, like Aseprite)
+hsprite -b hero.aseprite --sheet hero.png --data hero.json --format json-array --list-tags
 hsprite -b hero.aseprite --scale 2 --save-as out/hero.png        # hero1.png, hero2.png, …
+hsprite -b hero.aseprite --save-as hero.gif
 hsprite -b --split-layers hero.aseprite --save-as {layer}-{frame}.png
 hsprite -b --list-layers --list-tags hero.aseprite
 ```
 
-Implemented `aseprite -b` options: `--save-as` (PNG; unchanged `.aseprite`), `--scale`,
-`--layer`, `--ignore-layer`, `--all-layers`, `--split-layers`, `--tag`, `--frame-range`,
-`--oneframe`, `--ignore-empty`, `--filename-format`, `--list-layers`, `--list-layer-hierarchy`,
-`--list-tags`, `--list-slices`. Options that are not implemented yet fail with a clear message
-that names the milestone.
+Implemented `aseprite -b` options: `--save-as` (PNG, GIF, unchanged `.aseprite`), `--sheet`,
+`--data`, `--format`, `--sheet-type`, `--sheet-pack`, `--sheet-width/height/columns/rows`,
+`--border-padding`, `--shape-padding`, `--inner-padding`, `--trim`, `--trim-sprite`,
+`--extrude`, `--merge-duplicates`, `--ignore-empty`, `--split-layers`, `--split-tags`,
+`--split-slices`, `--crop`, `--slice`, `--scale`, `--layer`, `--ignore-layer`, `--all-layers`,
+`--tag`, `--frame-range`, `--oneframe`, `--filename-format`, `--list-layers`,
+`--list-layer-hierarchy`, `--list-tags`, `--list-slices`. Options that are not implemented yet
+fail with a clear message that names the milestone (`hsprite --help` lists everything).
 
 ## Compatibility
 
@@ -44,6 +52,10 @@ Rendering is checked against output from real Aseprite (see [corpus/README.md](c
 
 - ✅ 21/21 frames of the Aseprite 1.2.25 test files are pixel-identical (indexed, grayscale,
   RGBA, linked cels, hidden layers, groups).
+- ✅ Sprite sheets and JSON data for the same files match Aseprite's `--sheet --data` output
+  (default, `json-hash` and `json-array` with tags, layers and slices): sheet pixels identical,
+  JSON identical apart from `meta.app/version/format`
+  ([details](docs/decisions/0003-sprite-sheets.md)).
 - ✅ All 19 sprites from Aseprite's own test suite load and render, including tilemaps.
 - ⏳ All 19 blend modes, opacity, z-index: implemented, waiting for expected output from a real
   Aseprite run (`corpus/regen.sh`).
@@ -54,7 +66,7 @@ Rendering is checked against output from real Aseprite (see [corpus/README.md](c
 |---|---|
 | `hs-core` | Document model (`Sprite`, layers, frames, cels, tags, slices, tilesets); loads files via [`aseprite-io`](https://crates.io/crates/aseprite-io) |
 | `hs-render` | Deterministic CPU compositor: 19 blend modes, opacity, groups, z-index, indexed color, tilemaps |
-| `hs-export` | PNG, Aseprite-style file-name templates; golden tests |
+| `hs-export` | PNG and GIF, sprite-sheet layout, Aseprite-format JSON, file-name templates; golden tests |
 | `hs-cli` | The `hsprite` binary |
 | `tools/corpus-gen` | Writes the generated golden-test inputs |
 

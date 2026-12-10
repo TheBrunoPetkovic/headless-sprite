@@ -12,10 +12,9 @@ authors.workspace = true
 hs-core.workspace = true
 hs-render.workspace = true
 png.workspace = true
-thiserror.workspace = true
-
-[dev-dependencies]
+gif.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

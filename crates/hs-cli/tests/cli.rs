@@ -183,7 +183,7 @@ fn list_options() {
     let src = fixture(&dir);
     let (ok, out, err) = hsprite(&["-b", "--list-layers", "--list-tags", s(&src)]);
     assert!(ok, "{err}");
-    assert_eq!(out, "bg\nsecret\ntop\nwalk\n");
+    assert_eq!(out, "bg\ntop\nwalk\n", "hidden layers are not listed");
 }
 
 #[test]
@@ -295,7 +295,7 @@ fn group_blend_mode_and_palette_file() {
 fn not_yet_options_fail_clearly() {
     let dir = tmp("later");
     let src = fixture(&dir);
-    let (ok, _, err) = hsprite(&["-b", s(&src), "--sheet", "x.png"]);
+    let (ok, _, err) = hsprite(&["-b", s(&src), "--palette", "x.gpl"]);
     assert!(!ok);
     assert!(err.contains("not implemented yet"), "{err}");
 }
@@ -324,4 +324,221 @@ fn render_all_frames_naming() {
     let (ok, _, err) = hsprite(&["render", s(&src), "-o", s(&tpl), "--tag", "walk"]);
     assert!(ok, "{err}");
     assert!(dir.join("t_02.png").exists() && dir.join("t_03.png").exists());
+}
+
+fn json(path: &Path) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn sheet_rows_with_tags_and_padding() {
+    let dir = tmp("sheet-rows");
+    let src = fixture(&dir);
+    let (sheet, data) = (dir.join("s.png"), dir.join("s.json"));
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--list-tags",
+        s(&src),
+        "--sheet",
+        s(&sheet),
+        "--data",
+        s(&data),
+        "--sheet-type",
+        "rows",
+        "--sheet-columns",
+        "2",
+        "--shape-padding",
+        "1",
+        "--border-padding",
+        "2",
+        "--format",
+        "json-array",
+    ]);
+    assert!(ok, "{err}");
+    let v = json(&data);
+    let frames = v["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), 3);
+    assert_eq!(frames[0]["filename"], "hero 0.aseprite");
+    assert_eq!(frames[1]["frame"]["x"], 7);
+    assert_eq!(frames[2]["frame"]["y"], 7);
+    assert_eq!(v["meta"]["size"]["w"], 13);
+    assert_eq!(v["meta"]["frameTags"][0]["from"], 1);
+    assert_eq!(
+        pixel(&sheet, 7 + 3, 2 + 3),
+        BLUE,
+        "frame 1 has blue at (2,2)"
+    );
+}
+
+#[test]
+fn sheet_trim_and_merge_duplicates() {
+    let dir = tmp("sheet-trim");
+    let src = fixture(&dir);
+    let data = dir.join("t.json");
+    let sheet = dir.join("t.png");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--layer",
+        "top",
+        s(&src),
+        "--sheet",
+        s(&sheet),
+        "--data",
+        s(&data),
+        "--trim",
+        "--ignore-empty",
+        "--merge-duplicates",
+    ]);
+    assert!(ok, "{err}");
+    let v = json(&data);
+    let f = v["frames"].as_object().unwrap();
+    assert_eq!(f.len(), 2, "frame 2 of 'top' is empty");
+    let a = &f["hero 0.aseprite"];
+    let b = &f["hero 1.aseprite"];
+    assert_eq!(a["trimmed"], true);
+    assert_eq!(
+        a["spriteSourceSize"],
+        serde_json::json!({"x": 1, "y": 1, "w": 2, "h": 2})
+    );
+    assert_eq!(b["spriteSourceSize"]["x"], 2);
+    assert_eq!(a["frame"], b["frame"], "identical pixels share a cell");
+    assert_eq!(size(&sheet), (2, 2));
+}
+
+#[test]
+fn sheet_split_layers_names() {
+    let dir = tmp("sheet-split");
+    let src = fixture(&dir);
+    let data = dir.join("l.json");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--split-layers",
+        "--oneframe",
+        s(&src),
+        "--data",
+        s(&data),
+        "--list-layers",
+    ]);
+    assert!(ok, "{err}");
+    let v = json(&data);
+    let names: Vec<_> = v["frames"].as_object().unwrap().keys().cloned().collect();
+    assert_eq!(names, vec!["hero (bg) 0.aseprite", "hero (top) 0.aseprite"]);
+    let layers: Vec<_> = v["meta"]["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].clone())
+        .collect();
+    assert_eq!(layers, vec!["bg", "top"]);
+}
+
+#[test]
+fn data_to_stdout_and_filename_format() {
+    let dir = tmp("stdout");
+    let src = fixture(&dir);
+    let (ok, out, err) = hsprite(&[
+        "-b",
+        s(&src),
+        "--data",
+        "",
+        "--filename-format",
+        "{title}-{tag}-{frame01}",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(v["frames"].get("hero--01").is_some(), "{out}");
+    assert!(v["frames"].get("hero-walk-02").is_some(), "{out}");
+}
+
+#[test]
+fn save_as_gif_and_split_tags() {
+    let dir = tmp("gif");
+    let src = fixture(&dir);
+    let gif = dir.join("anim.gif");
+    let (ok, _, err) = hsprite(&["-b", s(&src), "--save-as", s(&gif)]);
+    assert!(ok, "{err}");
+    let bytes = std::fs::read(&gif).unwrap();
+    assert_eq!(&bytes[..6], b"GIF89a");
+
+    let tpl = dir.join("{tag}-{tagframe}.png");
+    let (ok, _, err) = hsprite(&["-b", s(&src), "--save-as", s(&tpl)]);
+    assert!(ok, "{err}");
+    assert!(dir.join("walk-0.png").exists() && dir.join("walk-1.png").exists());
+}
+
+#[test]
+fn slice_and_crop() {
+    let dir = tmp("crop");
+    let src = fixture(&dir);
+    let out = dir.join("c.png");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--oneframe",
+        "--crop",
+        "1,1,2,3",
+        s(&src),
+        "--save-as",
+        s(&out),
+    ]);
+    assert!(ok, "{err}");
+    assert_eq!(size(&out), (2, 3));
+    assert_eq!(pixel(&out, 0, 0), BLUE);
+    assert_eq!(pixel(&out, 0, 2), RED);
+}
+
+#[test]
+fn sheet_subcommand_packed() {
+    let dir = tmp("sheet-cmd");
+    let src = fixture(&dir);
+    let (sheet, data) = (dir.join("p.png"), dir.join("p.json"));
+    let (ok, _, err) = hsprite(&[
+        "sheet",
+        s(&src),
+        s(&src),
+        "-o",
+        s(&sheet),
+        "--data",
+        s(&data),
+        "--padding",
+        "1",
+    ]);
+    assert!(ok, "{err}");
+    let v = json(&data);
+    assert_eq!(
+        v["frames"].as_object().unwrap().len(),
+        3,
+        "same names from two files collapse in a hash"
+    );
+    assert_eq!(v["meta"]["frameTags"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        v["meta"]["frameTags"][1]["from"], 4,
+        "second file's tag is offset"
+    );
+    assert!(sheet.exists());
+}
+
+#[test]
+fn trim_sprite_reports_offset() {
+    let dir = tmp("trim-sprite");
+    let src = fixture(&dir);
+    let data = dir.join("ts.json");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--layer",
+        "top",
+        s(&src),
+        "--data",
+        s(&data),
+        "--trim-sprite",
+    ]);
+    assert!(ok, "{err}");
+    let v = json(&data);
+    let f = &v["frames"]["hero 0.aseprite"];
+    assert_eq!(f["trimmed"], true);
+    assert_eq!(
+        f["spriteSourceSize"],
+        serde_json::json!({"x": 1, "y": 1, "w": 3, "h": 3})
+    );
+    assert_eq!(f["sourceSize"], serde_json::json!({"w": 4, "h": 4}));
+    assert_eq!(f["frame"]["w"], 3);
 }

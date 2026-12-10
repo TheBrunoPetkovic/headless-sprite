@@ -28,6 +28,23 @@ pub fn render_frame(sprite: &Sprite, frame: usize, opts: &RenderOptions) -> Rgba
     canvas
 }
 
+/// Whether layer `i` and all the groups above it take part in a render with these options.
+pub fn layer_is_rendered(sprite: &Sprite, opts: &RenderOptions, i: usize) -> bool {
+    let ctx = Ctx {
+        sprite,
+        frame: 0,
+        opts,
+    };
+    let mut cur = Some(i);
+    while let Some(c) = cur {
+        if !ctx.participates(c) {
+            return false;
+        }
+        cur = sprite.layers[c].parent;
+    }
+    true
+}
+
 struct Ctx<'a> {
     sprite: &'a Sprite,
     frame: usize,

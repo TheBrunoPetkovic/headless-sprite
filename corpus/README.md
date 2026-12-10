@@ -4,11 +4,12 @@ hsprite must render exactly what Aseprite renders. These files are the proof.
 
 | Directory | Inputs | Expected output made by | Status |
 |---|---|---|---|
-| `third-party/aseprite-test-data/1.2.25/` | 13 real `.aseprite` files (`_src/`) | Aseprite 1.2.25 `--sheet --data` (`basic/`, and `--all-layers` in `hash/`, `array/`) | ✅ 21/21 frames pixel-identical |
+| `third-party/aseprite-test-data/1.2.25/` | 13 real `.aseprite` files (`_src/`) | Aseprite 1.2.25 `--sheet --data` (`basic/`, and `--all-layers` in `hash/`, `array/`) | ✅ 21/21 frames pixel-identical; ✅ sheets + JSON (3 variants × 13 files) identical |
 | `third-party/aseprite-sprites/` | 20 sprites from Aseprite's own test suite (MIT) | — (parse/render smoke tests only) | ✅ all load and render |
-| `generated/` | Files written by `tools/corpus-gen`: every blend mode at 3 opacities, layer × cel opacity, z-index, grayscale | Real Aseprite via `regen.sh` → `generated/expected/` | ⏳ waiting for `regen.sh` run |
+| `generated/` | Files written by `tools/corpus-gen`: every blend mode at 3 opacities, layer × cel opacity, z-index, grayscale | Real Aseprite via `regen.sh` → `generated/expected/{basic,all-layers,layout}` | ⏳ waiting for `regen.sh` run |
 
-Golden tests live in `crates/hs-export/tests/golden.rs`. Generated files without expected
+Golden tests live in `crates/hs-export/tests/golden.rs` (rendering) and
+`crates/hs-cli/tests/golden_sheet.rs` (sheets and JSON). Generated files without expected
 output are skipped with a note, so the suite stays green until `regen.sh` has been run.
 
 ## Regenerating expected output

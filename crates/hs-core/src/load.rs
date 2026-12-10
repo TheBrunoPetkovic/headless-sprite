@@ -71,6 +71,8 @@ impl Sprite {
                 background: l.background,
                 reference: l.reference_layer,
                 collapsed: l.collapsed,
+                color: user_color(&l.user_data),
+                data: user_text(&l.user_data),
             })
             .collect::<Vec<_>>();
 

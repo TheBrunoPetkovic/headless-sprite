@@ -9,5 +9,5 @@ mod compose;
 mod image;
 
 pub use blend::{blend_pixel, mul_un8};
-pub use compose::{RenderOptions, render_frame};
+pub use compose::{RenderOptions, layer_is_rendered, render_frame};
 pub use image::RgbaImage;
