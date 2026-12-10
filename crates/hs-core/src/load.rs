@@ -27,9 +27,14 @@ impl Sprite {
 
     /// Parses `.aseprite` / `.ase` bytes.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
-        let file =
-            ase::AsepriteFile::from_reader(bytes).map_err(|e| CoreError::Parse(e.to_string()))?;
-        Self::from_aseprite(&file)
+        crate::precheck::precheck(bytes)?;
+        // The file-format layer can panic on some damaged inputs; never let that escape.
+        std::panic::catch_unwind(|| {
+            let file = ase::AsepriteFile::from_reader(bytes)
+                .map_err(|e| CoreError::Parse(e.to_string()))?;
+            Self::from_aseprite(&file)
+        })
+        .unwrap_or_else(|_| Err(CoreError::Parse("the file is damaged".into())))
     }
 
     /// Converts an already parsed `aseprite-io` file.
@@ -187,7 +192,7 @@ impl Sprite {
             }
         }
 
-        Ok(Sprite {
+        let sprite = Sprite {
             width,
             height,
             color_mode,
@@ -211,7 +216,68 @@ impl Sprite {
             cels,
             layer_opacity_valid: file.flags() & FLAG_LAYER_OPACITY_VALID != 0,
             group_blend_valid: file.flags() & FLAG_GROUP_BLEND_VALID != 0,
-        })
+        };
+        sprite.validate()?;
+        Ok(sprite)
+    }
+
+    /// Checks the invariants the renderer and editors rely on.
+    fn validate(&self) -> Result<()> {
+        let bad = |m: String| Err(CoreError::Parse(m));
+        if self.width == 0 || self.height == 0 || self.frames.is_empty() {
+            return bad("empty canvas or no frames".into());
+        }
+        for (i, l) in self.layers.iter().enumerate() {
+            if let Some(p) = l.parent
+                && (p >= i || !self.layers[p].is_group())
+            {
+                return bad(format!("layer {i} has an invalid parent"));
+            }
+            if let LayerKind::Tilemap { tileset } = l.kind
+                && tileset >= self.tilesets.len()
+            {
+                return bad(format!("layer {i} uses a missing tileset"));
+            }
+        }
+        for (&(l, f), cel) in &self.cels {
+            if l >= self.layers.len() || f >= self.frames.len() {
+                return bad(format!("cel ({l}, {f}) is outside the sprite"));
+            }
+            if cel.linked_from.is_some_and(|src| src >= self.frames.len()) {
+                return bad(format!("cel ({l}, {f}) links to a missing frame"));
+            }
+            match &cel.content {
+                CelContent::Image(img) => {
+                    let expected =
+                        img.width as usize * img.height as usize * img.mode.bytes_per_pixel();
+                    if img.data.len() != expected || img.mode != self.color_mode {
+                        return bad(format!("cel ({l}, {f}) has inconsistent pixel data"));
+                    }
+                }
+                CelContent::Tilemap(map) => {
+                    if map.tiles.len() != map.width as usize * map.height as usize
+                        || !matches!(self.layers[l].kind, LayerKind::Tilemap { .. })
+                    {
+                        return bad(format!("cel ({l}, {f}) has an inconsistent tilemap"));
+                    }
+                }
+            }
+        }
+        for t in &self.tilesets {
+            for tile in &t.tiles {
+                let expected =
+                    tile.width as usize * tile.height as usize * tile.mode.bytes_per_pixel();
+                if tile.data.len() != expected {
+                    return bad(format!("tileset '{}' has inconsistent tiles", t.name));
+                }
+            }
+        }
+        for t in &self.tags {
+            if t.from > t.to || t.to >= self.frames.len() {
+                return bad(format!("tag '{}' has an invalid frame range", t.name));
+            }
+        }
+        Ok(())
     }
 }
 

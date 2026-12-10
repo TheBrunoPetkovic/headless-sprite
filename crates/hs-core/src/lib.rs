@@ -10,6 +10,7 @@ mod error;
 mod image;
 mod load;
 mod palette;
+mod precheck;
 mod save;
 mod sprite;
 
@@ -17,6 +18,7 @@ pub use color::{BlendMode, ColorMode, Rgba};
 pub use error::CoreError;
 pub use image::{Image, Tilemap};
 pub use palette::{Dither, median_cut, nearest_index, palette_to_gpl, parse_palette};
+pub use precheck::MAX_CANVAS_PIXELS;
 pub use sprite::{
     AniDir, Cel, CelContent, Frame, Layer, LayerKind, Slice, SliceKey, Sprite, Tag, Tileset,
 };

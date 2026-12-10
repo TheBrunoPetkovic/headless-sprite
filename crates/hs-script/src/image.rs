@@ -194,6 +194,7 @@ pub fn image_from_args(lua: &Lua, args: MultiValue) -> LResult<LImage> {
         }
         [Value::UserData(ud)] if ud.is::<Spec>() => {
             let s = *ud.borrow::<Spec>()?;
+            check_size(s.width, s.height)?;
             Ok(LImage::owned(Image::new(s.width, s.height, s.mode)))
         }
         [Value::Table(t)] => {
@@ -205,12 +206,16 @@ pub fn image_from_args(lua: &Lua, args: MultiValue) -> LResult<LImage> {
                 return Ok(LImage::owned(from_rgba(&rgba, ColorMode::Rgba, &[], 0)));
             }
             let s = Spec::from_table(t)?;
+            check_size(s.width, s.height)?;
             Ok(LImage::owned(Image::new(s.width, s.height, s.mode)))
         }
         [w, h, rest @ ..] => {
             let w = int(w).ok_or_else(|| rt("Image: width must be a number"))?;
             let h = int(h).ok_or_else(|| rt("Image: height must be a number"))?;
-            if !(0..=65535).contains(&w) || !(0..=65535).contains(&h) {
+            if !(0..=65535).contains(&w)
+                || !(0..=65535).contains(&h)
+                || (w * h) as u64 > hs_core::MAX_CANVAS_PIXELS
+            {
                 return Err(rt("Image: size out of range"));
             }
             let mode = mode_from_value(rest.first().unwrap_or(&Value::Nil))?;
@@ -221,6 +226,13 @@ pub fn image_from_args(lua: &Lua, args: MultiValue) -> LResult<LImage> {
             "Image: expected width, height[, colorMode], an ImageSpec, a Sprite or {fromFile=}",
         )),
     }
+}
+
+fn check_size(w: u32, h: u32) -> LResult<()> {
+    if u64::from(w) * u64::from(h) > hs_core::MAX_CANVAS_PIXELS {
+        return Err(rt("Image: size out of range"));
+    }
+    Ok(())
 }
 
 pub fn from_rgba(rgba: &RgbaImage, mode: ColorMode, palette: &[Rgba], ti: u8) -> Image {
@@ -497,8 +509,11 @@ impl UserData for LImage {
         m.add_method("resize", |_, i, args: MultiValue| {
             let args: Vec<Value> = args.into_iter().collect();
             let size = Size::from_args(&args)?;
-            if size.w <= 0 || size.h <= 0 {
-                return Err(rt("resize: size must be positive"));
+            if size.w <= 0
+                || size.h <= 0
+                || size.w as u64 * size.h as u64 > hs_core::MAX_CANVAS_PIXELS
+            {
+                return Err(rt("resize: invalid size"));
             }
             i.write(|img| {
                 let mut s = hs_core::Sprite::new(img.width, img.height, img.mode);

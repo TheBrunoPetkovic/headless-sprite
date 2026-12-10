@@ -42,21 +42,81 @@ pub fn stamp(img: &mut Image, x: i32, y: i32, px: &[u8], size: u32) {
     }
 }
 
-/// Bresenham line from (x0, y0) to (x1, y1), both ends included.
+/// Bresenham line from (x0, y0) to (x1, y1), both ends included. Lines that leave the image
+/// far behind are clipped first, so huge coordinates stay cheap (the clipped part may differ
+/// by a pixel from an unclipped line; lines inside the margin are exact).
 pub fn line(img: &mut Image, x0: i32, y0: i32, x1: i32, y1: i32, px: &[u8], size: u32) {
-    for (x, y) in line_points(x0, y0, x1, y1) {
+    let margin = i64::from(size.max(1)) + 2;
+    let (w, h) = (i64::from(img.width), i64::from(img.height));
+    let inside = |x: i32, y: i32| {
+        let (x, y) = (i64::from(x), i64::from(y));
+        x >= -margin && y >= -margin && x < w + margin && y < h + margin
+    };
+    let (a, b) = if inside(x0, y0) && inside(x1, y1) {
+        ((x0, y0), (x1, y1))
+    } else {
+        match clip(
+            (f64::from(x0), f64::from(y0)),
+            (f64::from(x1), f64::from(y1)),
+            (
+                -margin as f64,
+                -margin as f64,
+                (w + margin) as f64,
+                (h + margin) as f64,
+            ),
+        ) {
+            Some((a, b)) => (a, b),
+            None => return,
+        }
+    };
+    for (x, y) in line_points(a.0, a.1, b.0, b.1) {
         stamp(img, x, y, px, size);
     }
 }
 
+/// Liang–Barsky clipping of a segment to a box; returns rounded endpoints.
+fn clip(
+    (x0, y0): (f64, f64),
+    (x1, y1): (f64, f64),
+    (xmin, ymin, xmax, ymax): (f64, f64, f64, f64),
+) -> Option<((i32, i32), (i32, i32))> {
+    let (dx, dy) = (x1 - x0, y1 - y0);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [
+        (-dx, x0 - xmin),
+        (dx, xmax - x0),
+        (-dy, y0 - ymin),
+        (dy, ymax - y0),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+        } else {
+            let r = q / p;
+            if p < 0.0 {
+                t0 = t0.max(r);
+            } else {
+                t1 = t1.min(r);
+            }
+        }
+    }
+    if t0 > t1 {
+        return None;
+    }
+    let pt = |t: f64| ((x0 + t * dx).round() as i32, (y0 + t * dy).round() as i32);
+    Some((pt(t0), pt(t1)))
+}
+
 /// Points of a Bresenham line, both ends included.
 pub fn line_points(x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<(i32, i32)> {
+    let (x0, y0, x1, y1) = (i64::from(x0), i64::from(y0), i64::from(x1), i64::from(y1));
     let (dx, dy) = ((x1 - x0).abs(), -(y1 - y0).abs());
     let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
     let (mut x, mut y, mut err) = (x0, y0, dx + dy);
-    let mut out = Vec::with_capacity((dx - dy) as usize + 1);
+    let mut out = Vec::with_capacity(((dx - dy) as usize + 1).min(1 << 20));
     loop {
-        out.push((x, y));
+        out.push((x as i32, y as i32));
         if x == x1 && y == y1 {
             break;
         }
@@ -73,16 +133,32 @@ pub fn line_points(x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<(i32, i32)> {
     out
 }
 
+/// Rows and columns of the box (x, y, w, h) that lie inside the image.
+fn visible(
+    img: &Image,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+) -> (std::ops::Range<i64>, std::ops::Range<i64>) {
+    let (x, y) = (i64::from(x), i64::from(y));
+    let xs = x.max(0)..(x + i64::from(w)).min(i64::from(img.width));
+    let ys = y.max(0)..(y + i64::from(h)).min(i64::from(img.height));
+    (xs, ys)
+}
+
 /// Rectangle with its top-left corner at (x, y).
 pub fn rect(img: &mut Image, x: i32, y: i32, w: u32, h: u32, px: &[u8], filled: bool) {
     if w == 0 || h == 0 {
         return;
     }
-    let (x1, y1) = (x + w as i32 - 1, y + h as i32 - 1);
-    for yy in y..=y1 {
-        for xx in x..=x1 {
-            if filled || yy == y || yy == y1 || xx == x || xx == x1 {
-                put(img, xx, yy, px);
+    let (x0, y0) = (i64::from(x), i64::from(y));
+    let (x1, y1) = (x0 + i64::from(w) - 1, y0 + i64::from(h) - 1);
+    let (xs, ys) = visible(img, x, y, w, h);
+    for yy in ys {
+        for xx in xs.clone() {
+            if filled || yy == y0 || yy == y1 || xx == x0 || xx == x1 {
+                put(img, xx as i32, yy as i32, px);
             }
         }
     }
@@ -97,13 +173,14 @@ pub fn ellipse(img: &mut Image, x: i32, y: i32, w: u32, h: u32, px: &[u8], fille
     // 4-neighbour. Exact pixel shapes may differ from Aseprite's ellipse tool.
     let (cx, cy) = (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0);
     let (rx, ry) = (w as f64 / 2.0, h as f64 / 2.0);
-    let inside = |px: i32, py: i32| {
+    let inside = |px: i64, py: i64| {
         let dx = (px as f64 + 0.5 - cx) / rx;
         let dy = (py as f64 + 0.5 - cy) / ry;
         dx * dx + dy * dy <= 1.0 + 1e-9
     };
-    for yy in y..y + h as i32 {
-        for xx in x..x + w as i32 {
+    let (xs, ys) = visible(img, x, y, w, h);
+    for yy in ys {
+        for xx in xs.clone() {
             if !inside(xx, yy) {
                 continue;
             }
@@ -112,7 +189,7 @@ pub fn ellipse(img: &mut Image, x: i32, y: i32, w: u32, h: u32, px: &[u8], fille
                 || !inside(xx, yy - 1)
                 || !inside(xx, yy + 1);
             if filled || edge {
-                put(img, xx, yy, px);
+                put(img, xx as i32, yy as i32, px);
             }
         }
     }

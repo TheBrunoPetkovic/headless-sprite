@@ -359,6 +359,7 @@ name = "hs-core"
 version = "0.0.1"
 dependencies = [
  "aseprite-io",
+ "flate2",
  "thiserror",
 ]
 

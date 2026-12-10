@@ -288,3 +288,68 @@ print(ok)
     assert_eq!(lines[1], "3\t1\tarm");
     assert_eq!(lines[2], "false");
 }
+
+#[test]
+fn bad_arguments_are_lua_errors_not_crashes() {
+    let code = r#"
+local spr = Sprite(4, 4)
+local cel = spr.cels[1]
+local img = cel.image
+local calls = {
+  function() return Image(-1, 5) end,
+  function() return Image(1e9, 1e9) end,
+  function() return Image(65535, 65535) end,
+  function() return Sprite(65535, 65535) end,
+  function() return Image{ width = 65535, height = 65535 } end,
+  function() img:resize(65535, 65535) end,
+  function() app.command.SpriteSize{ scale = 5000 } end,
+  function() return Sprite(0, 0) end,
+  function() return Sprite(70000, 1) end,
+  function() return img:getPixel(1e20, -1e20) end,
+  function() img:putPixel(-5, 99, Color(1, 2, 3)) end,
+  function() img:putPixel(0, 0, "nonsense") end,
+  function() return spr:newCel(nil) end,
+  function() return spr:newCel(spr.layers[1], 99) end,
+  function() spr:resize(0, 0) end,
+  function() spr:resize(-3, 5) end,
+  function() app.command.SpriteSize{ scale = 0 } end,
+  function() app.command.CanvasSize{ left = -100 } end,
+  function() spr:crop(0, 0, 0, 0) end,
+  function() img:resize(0, 1) end,
+  function() return Color(1e9) end,
+  function() return spr.palettes[1]:getColor(-1) end,
+  function() spr.palettes[1]:setColor(1000, Color(1, 1, 1)) end,
+  function() app.activeFrame = 99 end,
+  function() spr.frames[1].duration = -1 end,
+  function() img:drawImage(img) end,
+  function() cel.image = cel.image end,
+  function() img:drawImage(nil) end,
+  function() app.useTool{ points = {} } end,
+  function() app.useTool{ tool = "pencil", points = { Point(1e9, -1e9), Point(-1e9, 1e9) } } end,
+  function() app.useTool{ tool = "filled_ellipse", points = { Point(0, 0), Point(100000, 100000) } } end,
+  function() spr:deleteLayer(spr.layers[1]); return spr.layers[1].name end,
+  function() return cel.image:getPixel(0, 0) end,
+  function() spr:newTag(5, 1) end,
+  function() json.decode("{bad") end,
+  function() return Rectangle{}:union(Rectangle(1, 1, 1, 1)) end,
+  function() app.command.RotateCanvas{ angle = 45 } end,
+  function() spr:deleteFrame(1) end,
+  function() spr.layers[1].stackIndex = 1e9 end,
+  function() return Version("x.y") < Version("1") end,
+  function() app.activeSprite = 5 end,
+  function() spr:saveAs("/nonexistent-dir-hs/\0bad.aseprite") end,
+}
+local errors = 0
+for i, f in ipairs(calls) do
+  local ok = pcall(f)
+  if not ok then errors = errors + 1 end
+end
+print(#calls, errors)
+"#;
+    let (out, _) = lua(code, Vec::new());
+    let mut parts = out.split_whitespace();
+    let total: usize = parts.next().unwrap().parse().unwrap();
+    let errors: usize = parts.next().unwrap().parse().unwrap();
+    assert!(total > 30);
+    assert!(errors >= 15, "{out}");
+}

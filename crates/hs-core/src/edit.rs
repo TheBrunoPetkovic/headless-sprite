@@ -541,6 +541,11 @@ impl Sprite {
     /// Changes the canvas to the rectangle (x, y, w, h) of the current canvas. Cels keep
     /// their pixels; only their positions move. Slices move too.
     pub fn crop_canvas(&mut self, x: i32, y: i32, w: u32, h: u32) -> Result<()> {
+        if w == 0 || h == 0 || u64::from(w) * u64::from(h) > crate::MAX_CANVAS_PIXELS {
+            return Err(CoreError::Unsupported(format!(
+                "invalid canvas size {w}×{h}"
+            )));
+        }
         if w == 0 || h == 0 {
             return Err(CoreError::Unsupported("canvas cannot be empty".into()));
         }
@@ -573,6 +578,15 @@ impl Sprite {
         }
         if fx == 1.0 && fy == 1.0 {
             return Ok(());
+        }
+        let (nw, nh) = (
+            (self.width as f64 * fx).round(),
+            (self.height as f64 * fy).round(),
+        );
+        if nw * nh > crate::MAX_CANVAS_PIXELS as f64 {
+            return Err(CoreError::Unsupported(format!(
+                "the scaled canvas ({nw}×{nh}) would be too large"
+            )));
         }
         let scx = |v: i32| (v as f64 * fx).round() as i32;
         let scy = |v: i32| (v as f64 * fy).round() as i32;

@@ -11,6 +11,7 @@ authors.workspace = true
 [dependencies]
 aseprite-io.workspace = true
 thiserror.workspace = true
+flate2 = "1"
 
 [lints]
 workspace = true

@@ -405,6 +405,9 @@ fn sprite_ctor(lua: &Lua, args: MultiValue) -> LResult<LSprite> {
         }
         [Value::UserData(u)] if u.is::<Spec>() => {
             let s = *u.borrow::<Spec>()?;
+            if u64::from(s.width) * u64::from(s.height) > hs_core::MAX_CANVAS_PIXELS {
+                return Err(rt("Sprite: size out of range"));
+            }
             let name = next_sprite_name(lua)?;
             register_doc(lua, new_sprite(s.width, s.height, s.mode), name)
         }
@@ -415,13 +418,19 @@ fn sprite_ctor(lua: &Lua, args: MultiValue) -> LResult<LSprite> {
                 return register_doc(lua, s, path);
             }
             let s = Spec::from_table(t)?;
+            if u64::from(s.width) * u64::from(s.height) > hs_core::MAX_CANVAS_PIXELS {
+                return Err(rt("Sprite: size out of range"));
+            }
             let name = next_sprite_name(lua)?;
             register_doc(lua, new_sprite(s.width, s.height, s.mode), name)
         }
         [w, h, rest @ ..] => {
             let w = int(w).ok_or_else(|| rt("Sprite: width must be a number"))?;
             let h = int(h).ok_or_else(|| rt("Sprite: height must be a number"))?;
-            if !(1..=65535).contains(&w) || !(1..=65535).contains(&h) {
+            if !(1..=65535).contains(&w)
+                || !(1..=65535).contains(&h)
+                || (w * h) as u64 > hs_core::MAX_CANVAS_PIXELS
+            {
                 return Err(rt("Sprite: size out of range"));
             }
             let mode = mode_from_value(rest.first().unwrap_or(&Value::Nil))?;
