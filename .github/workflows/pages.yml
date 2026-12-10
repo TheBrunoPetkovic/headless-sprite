@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p site/pkg site/samples site/play
           wasm-bindgen --target web --out-dir site/pkg target/wasm32-unknown-unknown/release/hs_wasm.wasm
-          cp demo/index.html demo/social.png site/
+          cp demo/index.html demo/social.png demo/robots.txt demo/sitemap.xml site/
           cp demo/play/index.html site/play/
           cp demo/samples/*.aseprite demo/samples/*.lua site/samples/
       - uses: actions/upload-pages-artifact@v3

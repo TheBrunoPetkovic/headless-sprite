@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://thebrunopetkovic.github.io/headless-sprite/sitemap.xml
