@@ -1,13 +1,17 @@
+<h3 align="center">
+  <a href="https://thebrunopetkovic.github.io/headless-sprite/">Website and live demo: thebrunopetkovic.github.io/headless-sprite</a>
+</h3>
+
 <p align="center">
   <a href="https://thebrunopetkovic.github.io/headless-sprite/"><img src="demo/social.png" alt="headless-sprite: Aseprite files, without Aseprite" width="720"></a>
 </p>
 
 <p align="center">
-  <a href="https://thebrunopetkovic.github.io/headless-sprite/"><b>Website and live demo</b></a> ·
   <a href="docs/mcp.md">MCP server</a> ·
   <a href="docs/lua.md">Lua API</a> ·
   <a href="ROADMAP.md">Roadmap</a>
   <br><br>
+  <a href="https://thebrunopetkovic.github.io/headless-sprite/"><img src="https://img.shields.io/badge/website-live%20demo-ff9f2e" alt="Website: live demo"></a>
   <a href="https://github.com/TheBrunoPetkovic/headless-sprite/actions/workflows/ci.yml"><img src="https://github.com/TheBrunoPetkovic/headless-sprite/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License: MIT OR Apache-2.0">
 </p>
