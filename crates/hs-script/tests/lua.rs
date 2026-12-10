@@ -390,8 +390,8 @@ fn tilemap_layers_tilesets_and_tiles() {
         local ok = pcall(function() l:cel(1).image = Image(4, 4) end)
         assert(not ok, "a tilemap cel needs a tilemap image")
         "#,
-        path.display(),
-        path.display()
+        path.to_string_lossy().replace('\\', "/"),
+        path.to_string_lossy().replace('\\', "/")
     );
     let (out, _) = lua(&code, Vec::new());
     assert_eq!(out.trim(), "4278190335");

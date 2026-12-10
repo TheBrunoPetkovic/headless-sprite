@@ -19,7 +19,9 @@ pub fn encode_jpeg(img: &RgbaImage, quality: u8) -> Result<Vec<u8>, ExportError>
     );
     let rgb: Vec<u8> = img
         .data
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|p| {
             let a = p[3] as u32;
             [0, 1, 2].map(|i| ((p[i] as u32 * a + 127) / 255) as u8)

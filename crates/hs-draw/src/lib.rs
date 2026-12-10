@@ -365,7 +365,12 @@ mod tests {
     }
 
     fn count(img: &Image) -> usize {
-        img.data.chunks_exact(4).filter(|p| p[3] != 0).count()
+        img.data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[3] != 0)
+            .count()
     }
 
     #[test]

@@ -167,8 +167,10 @@ pub fn image_to_tiles(img: &Image) -> hs_core::Tilemap {
         height: img.height,
         tiles: img
             .data
-            .chunks_exact(4)
-            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| u32::from_le_bytes(*c))
             .collect(),
         tile_id_mask: id,
         x_flip_mask: x,

@@ -157,7 +157,7 @@ pub fn encode_png_indexed(
     let ti = (transparent_index as usize).min(palette.len() - 1) as u8;
     let mut cache = std::collections::HashMap::new();
     let mut indices = Vec::with_capacity(img.width as usize * img.height as usize);
-    for px in img.data.chunks_exact(4) {
+    for px in img.data.as_chunks::<4>().0 {
         let c = hs_core::Rgba::new(px[0], px[1], px[2], px[3]);
         let idx = if c.a == 0 {
             ti
@@ -221,7 +221,9 @@ pub fn palette_from_png(bytes: &[u8]) -> Result<Vec<hs_core::Rgba>, ExportError>
     {
         let trns = info.trns.as_deref().unwrap_or(&[]);
         return Ok(plte
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .enumerate()
             .map(|(i, c)| hs_core::Rgba::new(c[0], c[1], c[2], trns.get(i).copied().unwrap_or(255)))
             .collect());
