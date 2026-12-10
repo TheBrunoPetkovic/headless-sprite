@@ -246,6 +246,14 @@ fn group_blend_mode_and_palette_file() {
             a: 255,
             name: None,
         },
+        // Indexed output is limited to the palette, so the blended color must be in it.
+        Color {
+            r: 255,
+            g: 0,
+            b: 255,
+            a: 255,
+            name: None,
+        },
     ])
     .unwrap();
     let g = f.add_group("group");
@@ -295,7 +303,7 @@ fn group_blend_mode_and_palette_file() {
 fn not_yet_options_fail_clearly() {
     let dir = tmp("later");
     let src = fixture(&dir);
-    let (ok, _, err) = hsprite(&["-b", s(&src), "--palette", "x.gpl"]);
+    let (ok, _, err) = hsprite(&["-b", s(&src), "--shell"]);
     assert!(!ok);
     assert!(err.contains("not implemented yet"), "{err}");
 }
@@ -609,4 +617,79 @@ fn split_grid_cells() {
     let v = json(&data);
     // One 16x16 grid cell covers the 4x4 sprite.
     assert_eq!(v["frames"].as_object().unwrap().len(), 1);
+}
+
+#[test]
+fn color_mode_palette_and_saving_aseprite() {
+    let dir = tmp("m3");
+    let src = fixture(&dir);
+    // RGB → indexed with a given palette, saved as .aseprite, then read back.
+    let gpl = dir.join("p.gpl");
+    std::fs::write(
+        &gpl,
+        "GIMP Palette\nName: p\n#\n0 0 0 \n255 0 0 \n0 0 255 \n0 255 0 \n",
+    )
+    .unwrap();
+    let out = dir.join("indexed.aseprite");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        s(&src),
+        "--palette",
+        s(&gpl),
+        "--color-mode",
+        "indexed",
+        "--scale",
+        "2",
+        "--save-as",
+        s(&out),
+    ]);
+    assert!(ok, "{err}");
+    let (ok, info, err) = hsprite(&["info", s(&out), "--json"]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_str(&info).unwrap();
+    assert_eq!(v["colorMode"], "indexed");
+    assert_eq!(v["width"], 8);
+    assert_eq!(v["palette"].as_array().unwrap().len(), 4);
+    assert_eq!(v["tags"][0]["name"], "walk");
+
+    // The saved file renders like the original (scaled).
+    let png = dir.join("i.png");
+    let (ok, _, err) = hsprite(&["-b", "--oneframe", s(&out), "--save-as", s(&png)]);
+    assert!(ok, "{err}");
+    assert_eq!(pixel(&png, 0, 0), RED);
+    assert_eq!(pixel(&png, 3, 3), BLUE);
+
+    // Grayscale with dithering options accepted.
+    let gray = dir.join("g.png");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--oneframe",
+        s(&src),
+        "--dithering-algorithm",
+        "ordered",
+        "--dithering-matrix",
+        "bayer4x4",
+        "--color-mode",
+        "grayscale",
+        "--save-as",
+        s(&gray),
+    ]);
+    assert!(ok, "{err}");
+    let p = pixel(&gray, 0, 0);
+    assert!(p[0] == p[1] && p[1] == p[2], "{p:?}");
+}
+
+#[test]
+fn unchanged_save_keeps_bytes_and_bad_palette_fails() {
+    let dir = tmp("m3b");
+    let src = fixture(&dir);
+    let out = dir.join("same.aseprite");
+    let (ok, _, err) = hsprite(&["-b", s(&src), "--save-as", s(&out)]);
+    assert!(ok, "{err}");
+    assert_eq!(std::fs::read(&src).unwrap(), std::fs::read(&out).unwrap());
+    let bad = dir.join("bad.gpl");
+    std::fs::write(&bad, "this is not a palette").unwrap();
+    let (ok, _, err) = hsprite(&["-b", s(&src), "--palette", s(&bad)]);
+    assert!(!ok);
+    assert!(err.contains("palette"), "{err}");
 }

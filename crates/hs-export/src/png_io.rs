@@ -140,3 +140,129 @@ mod apng_tests {
         let _ = std::fs::remove_file(path);
     }
 }
+
+/// Encodes an image as an 8-bit indexed PNG with `palette` (as Aseprite does for indexed
+/// sprites). Transparent pixels use `transparent_index`; other pixels use the matching palette
+/// entry, or the nearest one if the image contains colors outside the palette.
+pub fn encode_png_indexed(
+    img: &RgbaImage,
+    palette: &[hs_core::Rgba],
+    transparent_index: u8,
+) -> Result<Vec<u8>, ExportError> {
+    if palette.is_empty() || palette.len() > 256 {
+        return Err(ExportError::Png(
+            "indexed PNG needs 1–256 palette colors".into(),
+        ));
+    }
+    let ti = (transparent_index as usize).min(palette.len() - 1) as u8;
+    let mut cache = std::collections::HashMap::new();
+    let mut indices = Vec::with_capacity(img.width as usize * img.height as usize);
+    for px in img.data.chunks_exact(4) {
+        let c = hs_core::Rgba::new(px[0], px[1], px[2], px[3]);
+        let idx = if c.a == 0 {
+            ti
+        } else {
+            *cache
+                .entry(c)
+                .or_insert_with(|| hs_core::nearest_index(palette, c, Some(ti)))
+        };
+        indices.push(idx);
+    }
+    let mut plte = Vec::with_capacity(palette.len() * 3);
+    let mut trns = Vec::with_capacity(palette.len());
+    for (i, c) in palette.iter().enumerate() {
+        plte.extend([c.r, c.g, c.b]);
+        trns.push(if i as u8 == ti { 0 } else { c.a });
+    }
+    while trns.last() == Some(&255) {
+        trns.pop();
+    }
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, img.width, img.height);
+        enc.set_color(png::ColorType::Indexed);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_palette(plte);
+        if !trns.is_empty() {
+            enc.set_trns(trns);
+        }
+        let mut writer = enc
+            .write_header()
+            .map_err(|e| ExportError::Png(e.to_string()))?;
+        writer
+            .write_image_data(&indices)
+            .map_err(|e| ExportError::Png(e.to_string()))?;
+    }
+    Ok(out)
+}
+
+/// Writes PNG bytes to a path, creating parent directories.
+pub fn write_bytes(bytes: &[u8], path: &Path) -> Result<(), ExportError> {
+    let io_err = |source| ExportError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(io_err)?;
+    }
+    std::fs::write(path, bytes).map_err(io_err)
+}
+
+/// Colors of a palette image: the PLTE of an indexed PNG, or the distinct colors of any
+/// other PNG in reading order (at most 256).
+pub fn palette_from_png(bytes: &[u8]) -> Result<Vec<hs_core::Rgba>, ExportError> {
+    let dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    let reader = dec
+        .read_info()
+        .map_err(|e| ExportError::Png(e.to_string()))?;
+    let info = reader.info();
+    if info.color_type == png::ColorType::Indexed
+        && let Some(plte) = &info.palette
+    {
+        let trns = info.trns.as_deref().unwrap_or(&[]);
+        return Ok(plte
+            .chunks_exact(3)
+            .enumerate()
+            .map(|(i, c)| hs_core::Rgba::new(c[0], c[1], c[2], trns.get(i).copied().unwrap_or(255)))
+            .collect());
+    }
+    let img = read_png(bytes)?;
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for y in 0..img.height {
+        for x in 0..img.width {
+            let c = img.get(x, y);
+            if c.a > 0 && seen.insert(c) {
+                out.push(c);
+                if out.len() > 256 {
+                    return Err(ExportError::Png(
+                        "palette image has more than 256 colors".into(),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod indexed_tests {
+    use hs_core::Rgba;
+
+    use super::*;
+
+    #[test]
+    fn indexed_png_round_trip() {
+        let pal = [
+            Rgba::new(0, 0, 0, 255),
+            Rgba::new(255, 0, 0, 255),
+            Rgba::new(0, 0, 255, 128),
+        ];
+        let mut img = RgbaImage::new(3, 1);
+        img.put(1, 0, pal[1]);
+        img.put(2, 0, pal[2]);
+        let bytes = encode_png_indexed(&img, &pal, 0).unwrap();
+        assert_eq!(read_png(&bytes).unwrap(), img);
+        assert_eq!(palette_from_png(&bytes).unwrap()[1], pal[1]);
+    }
+}

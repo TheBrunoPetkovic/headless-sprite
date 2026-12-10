@@ -14,6 +14,7 @@ authors = ["The headless-sprite contributors"]
 hs-core = { path = "crates/hs-core", version = "0.0.1" }
 hs-render = { path = "crates/hs-render", version = "0.0.1" }
 hs-export = { path = "crates/hs-export", version = "0.0.1" }
+hs-draw = { path = "crates/hs-draw", version = "0.0.1" }
 aseprite-io = "0.2"
 png = "0.18"
 gif = "0.14"

@@ -9,11 +9,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use hs_core::{AniDir, LayerKind, Sprite};
+use hs_core::{AniDir, ColorMode, Dither, LayerKind, Sprite, parse_palette};
 use hs_export::{
     DataFormat, FilenameContext, JsonMeta, Rect, SheetItem, SheetOptions, SheetType, build_sheet,
-    expand_template, json_layers, json_slices, json_tags, sequence_path, write_apng, write_gif,
-    write_json, write_png,
+    encode_png_indexed, expand_template, json_layers, json_slices, json_tags, palette_from_png,
+    sequence_path, write_apng, write_bytes, write_gif, write_json, write_png,
 };
 use hs_render::{RenderOptions, RgbaImage, layer_is_rendered, render_frame};
 
@@ -47,10 +47,14 @@ struct Doc {
     crop: Option<Rect>,
     slice: Option<String>,
     scale: f64,
+    /// Palette or color mode changed on the command line.
+    modified: bool,
 }
 
 #[derive(Default)]
 struct Global {
+    dither_algorithm: Option<String>,
+    dither_matrix: Option<String>,
     ignore_empty: bool,
     filename_format: Option<String>,
     verbose: bool,
@@ -79,10 +83,6 @@ struct State {
 
 /// Options that exist in Aseprite but are not implemented yet, with their milestone.
 const LATER: &[(&str, &str)] = &[
-    ("--palette", "M3"),
-    ("--color-mode", "M3"),
-    ("--dithering-algorithm", "M3"),
-    ("--dithering-matrix", "M3"),
     ("--script", "M5"),
     ("--script-param", "M5"),
     ("--shell", "later"),
@@ -135,6 +135,36 @@ pub fn run(args: &[String]) -> CliResult {
                 let f = parse_scale(&value()?)?;
                 for d in &mut st.docs {
                     d.scale *= f;
+                }
+            }
+            "--palette" => {
+                let file = value()?;
+                let colors = load_palette(Path::new(&file))?;
+                let doc = st
+                    .docs
+                    .last_mut()
+                    .ok_or_else(|| CliError::usage("--palette needs a sprite file before it"))?;
+                doc.sprite.set_palette(colors)?;
+                doc.modified = true;
+            }
+            "--dithering-algorithm" => g.dither_algorithm = Some(value()?),
+            "--dithering-matrix" => g.dither_matrix = Some(value()?),
+            "--color-mode" => {
+                let v = value()?;
+                let mode = match v.as_str() {
+                    "rgb" | "rgba" => ColorMode::Rgba,
+                    "grayscale" | "gray" => ColorMode::Grayscale,
+                    "indexed" => ColorMode::Indexed,
+                    _ => {
+                        return Err(CliError::usage(format!(
+                            "--color-mode must be rgb, grayscale or indexed (got '{v}')"
+                        )));
+                    }
+                };
+                let dither = dither_from(g)?;
+                for d in &mut st.docs {
+                    d.sprite.convert_color_mode(mode, dither)?;
+                    d.modified = true;
                 }
             }
             // Per-file options.
@@ -300,6 +330,7 @@ fn open(st: &mut State, file: &str) -> CliResult {
         crop: p.crop,
         slice: p.slice,
         scale: 1.0,
+        modified: false,
     });
     Ok(())
 }
@@ -470,6 +501,53 @@ fn union_bounds(items: &[Item]) -> Option<Rect> {
     })
 }
 
+/// PNG in the sprite's own format: indexed for indexed sprites, RGBA otherwise.
+fn write_sprite_png(sprite: &Sprite, img: &RgbaImage, path: &Path) -> CliResult {
+    if sprite.color_mode == ColorMode::Indexed && !sprite.palette.is_empty() {
+        let bytes = encode_png_indexed(img, &sprite.palette, sprite.transparent_index)?;
+        write_bytes(&bytes, path)?;
+    } else {
+        write_png(img, path)?;
+    }
+    Ok(())
+}
+
+/// Palette from `.gpl`, `.pal`, `.hex`, `.png` or `.aseprite`/`.ase`.
+fn load_palette(path: &Path) -> CliResult<Vec<hs_core::Rgba>> {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let bytes = std::fs::read(path)
+        .map_err(|e| CliError::runtime(format!("cannot read {}: {e}", path.display())))?;
+    Ok(match ext.as_str() {
+        "png" => palette_from_png(&bytes)?,
+        "aseprite" | "ase" => Sprite::from_bytes(&bytes)?.palette,
+        _ => parse_palette(&String::from_utf8_lossy(&bytes))?,
+    })
+}
+
+fn dither_from(g: &Global) -> CliResult<Dither> {
+    let matrix = match g.dither_matrix.as_deref() {
+        None | Some("bayer8x8") => 8,
+        Some("bayer4x4") => 4,
+        Some("bayer2x2") => 2,
+        Some(other) => {
+            return Err(CliError::usage(format!(
+                "--dithering-matrix must be bayer8x8, bayer4x4 or bayer2x2 (got '{other}')"
+            )));
+        }
+    };
+    match g.dither_algorithm.as_deref() {
+        None | Some("none") => Ok(Dither::None),
+        // TODO(corpus): Aseprite's "old" algorithm is not documented; treated as ordered.
+        Some("ordered") | Some("old") => Ok(Dither::Ordered(matrix)),
+        Some(other) => Err(CliError::usage(format!(
+            "--dithering-algorithm must be none, ordered or old (got '{other}')"
+        ))),
+    }
+}
+
 /// Cells of the sprite grid that lie inside the canvas, row by row.
 fn grid_cells(sprite: &Sprite, img: &RgbaImage) -> Vec<RgbaImage> {
     let (gx, gy, gw, gh) = sprite.grid;
@@ -539,21 +617,17 @@ fn save_as(st: &State, out: &Path) -> CliResult {
     match ext.as_str() {
         "png" | "gif" | "apng" => save_images(st, doc, out, &ext),
         "aseprite" | "ase" => {
-            let unchanged = doc.scale == 1.0
-                && doc.sel.layers.is_empty()
-                && doc.sel.ignore_layers.is_empty()
-                && doc.sel.tag.is_none()
-                && doc.sel.frame_range.is_none()
-                && !doc.sel.one_frame
-                && doc.crop.is_none()
-                && doc.slice.is_none();
-            if !unchanged {
-                return Err(CliError::not_yet("saving a modified .aseprite", "M3"));
+            if doc.scale == 1.0 && !doc.modified {
+                // Unchanged: keep the original bytes exactly.
+                if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::copy(&doc.path, out)?;
+                return Ok(());
             }
-            if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
-                std::fs::create_dir_all(dir)?;
-            }
-            std::fs::copy(&doc.path, out)?;
+            let mut sprite = doc.sprite.clone();
+            sprite.scale(doc.scale)?;
+            sprite.save(out)?;
             Ok(())
         }
         other => Err(CliError::usage(format!(
@@ -684,7 +758,7 @@ fn save_images(st: &State, doc: &Doc, out: &Path, ext: &str) -> CliResult {
         if st.g.verbose {
             eprintln!("hsprite: writing {}", path.display());
         }
-        write_png(&it.image, &path)?;
+        write_sprite_png(&doc.sprite, &it.image, &path)?;
     }
     Ok(())
 }
@@ -797,11 +871,25 @@ fn export_sheet(st: &State) -> CliResult {
     opts.trim = g.trim;
     let sheet = build_sheet(&sheet_items, &opts);
 
+    // Indexed sprites that share one palette give an indexed sheet, as in Aseprite.
+    let shared_palette = st.docs.first().map(|d| &d.sprite).filter(|first| {
+        first.color_mode == ColorMode::Indexed
+            && !first.palette.is_empty()
+            && st.docs.iter().all(|d| {
+                d.sprite.color_mode == ColorMode::Indexed
+                    && d.sprite.palette == first.palette
+                    && d.sprite.transparent_index == first.transparent_index
+            })
+    });
+
     if let Some(path) = &g.sheet {
         if g.verbose {
             eprintln!("hsprite: writing {}", path.display());
         }
-        write_png(&sheet.image, path)?;
+        match &shared_palette {
+            Some(s) => write_sprite_png(s, &sheet.image, path)?,
+            None => write_png(&sheet.image, path)?,
+        }
     }
     if let Some(data) = &g.data {
         let meta = JsonMeta {
@@ -810,7 +898,11 @@ fn export_sheet(st: &State) -> CliResult {
                 .as_ref()
                 .and_then(|p| p.file_name())
                 .map(|n| n.to_string_lossy().into_owned()),
-            format: "RGBA8888".into(),
+            format: if shared_palette.is_some() {
+                "I8".into()
+            } else {
+                "RGBA8888".into()
+            },
             size: (sheet.image.width, sheet.image.height),
             scale: st.docs.first().map_or(1.0, |d| d.scale),
             frame_tags: g.list_tags.then_some(tags),

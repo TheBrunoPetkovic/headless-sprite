@@ -22,11 +22,11 @@ fn hsprite(args: &[&str]) {
     );
 }
 
-/// Drops fields that legitimately differ: who wrote the file, the PNG pixel format
-/// (Aseprite writes indexed PNGs for indexed sprites), and tag colors (added in Aseprite 1.3).
+/// Drops fields that legitimately differ: who wrote the file and tag colors (added in
+/// Aseprite 1.3).
 fn normalize(mut v: Value) -> Value {
     let meta = v["meta"].as_object_mut().unwrap();
-    for k in ["app", "version", "format"] {
+    for k in ["app", "version"] {
         meta.remove(k);
     }
     if let Some(tags) = meta.get_mut("frameTags").and_then(Value::as_array_mut) {

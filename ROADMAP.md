@@ -69,12 +69,15 @@ This Week in Rust, Show HN.
 
 ## M3 — Pisanje i uređivanje (tjedni 5–7)
 
-- [ ] Writer: model → `.aseprite`; round-trip testovi; ručna provjera otvaranja u Asepriteu
-- [ ] Operacije u `hs-core`: dodaj/makni/premjesti sloj, frame, cel; linked celovi; tagovi; slices; user data
-- [ ] `hs-draw`: pixel, linija (pixel-perfect), rect, elipsa, flood fill (contiguous/global, tolerancija),
-      brushevi, outline, replace color, flip/rotate/resize/crop/trim
-- [ ] Color mode konverzija + dithering (none / ordered bayer 2/4/8), `--palette`, `--color-mode`
-- [ ] Učitavanje paleta (`.gpl`, `.pal`, `.hex`, PNG)
+- [x] Writer: model → `.aseprite`; round-trip testovi (53 datoteke: model isti, drugi zapis bajt-identičan)
+- [ ] Ručna provjera otvaranja zapisanih datoteka u Asepriteu *(treba Aseprite)*
+- [x] Operacije u `hs-core`: dodaj/makni/premjesti sloj, frame, cel; linked celovi; tagovi; slices; skaliranje, crop, flip
+- [x] `hs-draw`: pixel, linija (Bresenham), rect, elipsa, flood fill (contiguous/global, tolerancija),
+      kvadratni brush, outline, replace color, rotacija
+- [ ] Pixel-perfect potezi, simetrija, okrugli brushevi
+- [x] Color mode konverzija + dithering (none / ordered bayer 2/4/8), `--palette`, `--color-mode`, `--dithering-*`
+- [x] Indeksirani PNG za indexed sprajtove (`"format": "I8"`, potvrđeno na 1.2.25 korpusu)
+- [x] Učitavanje paleta (`.gpl`, `.pal`, `.hex`, PNG, `.aseprite`)
 
 **Izlaz:** datoteke koje zapišemo otvaraju se u Asepriteu bez upozorenja i izgledaju isto.
 

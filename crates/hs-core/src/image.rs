@@ -82,6 +82,11 @@ pub struct Tilemap {
 }
 
 impl Tilemap {
+    /// The bit layout used in memory: (tile id, x flip, y flip, diagonal flip).
+    pub const fn canonical_masks() -> (u32, u32, u32, u32) {
+        (0x1fff_ffff, 0x8000_0000, 0x4000_0000, 0x2000_0000)
+    }
+
     /// Tile index and (x flip, y flip, diagonal flip) for the tile at column `tx`, row `ty`.
     pub fn tile(&self, tx: u32, ty: u32) -> (u32, bool, bool, bool) {
         let v = self.tiles[(ty * self.width + tx) as usize];

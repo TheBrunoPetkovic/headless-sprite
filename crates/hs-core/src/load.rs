@@ -233,15 +233,35 @@ fn content(kind: &ase::CelKind, mode: ColorMode) -> Option<CelContent> {
             d_flip_bitmask,
             tiles,
             ..
-        } => Some(CelContent::Tilemap(Arc::new(Tilemap {
-            width: *width as u32,
-            height: *height as u32,
-            tiles: tiles.clone(),
-            tile_id_mask: *tile_id_bitmask,
-            x_flip_mask: *x_flip_bitmask,
-            y_flip_mask: *y_flip_bitmask,
-            d_flip_mask: *d_flip_bitmask,
-        }))),
+        } => {
+            // Normalise to one bit layout so equal tilemaps compare equal.
+            let canon = Tilemap::canonical_masks();
+            let tiles = tiles
+                .iter()
+                .map(|&v| {
+                    let mut out = v & *tile_id_bitmask & canon.0;
+                    if v & *x_flip_bitmask != 0 {
+                        out |= canon.1;
+                    }
+                    if v & *y_flip_bitmask != 0 {
+                        out |= canon.2;
+                    }
+                    if v & *d_flip_bitmask != 0 {
+                        out |= canon.3;
+                    }
+                    out
+                })
+                .collect();
+            Some(CelContent::Tilemap(Arc::new(Tilemap {
+                width: *width as u32,
+                height: *height as u32,
+                tiles,
+                tile_id_mask: canon.0,
+                x_flip_mask: canon.1,
+                y_flip_mask: canon.2,
+                d_flip_mask: canon.3,
+            })))
+        }
         _ => None,
     }
 }

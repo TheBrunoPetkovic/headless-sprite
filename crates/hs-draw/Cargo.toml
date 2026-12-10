@@ -1,0 +1,15 @@
+[package]
+name = "hs-draw"
+description = "Pixel-art drawing primitives for headless-sprite: pixels, lines, rectangles, ellipses, fill, outline."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+hs-core.workspace = true
+
+[lints]
+workspace = true

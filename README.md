@@ -4,8 +4,8 @@ A headless pixel-art engine that reads `.aseprite` files, renders them exactly l
 exports them — as a single small Rust binary (`hsprite`), with no Aseprite installation required.
 An MCP server for AI agents and a Lua scripting subset are on the roadmap.
 
-> **Status: early development (milestone M2).** Reading, rendering, PNG/GIF export and sprite
-> sheets with Aseprite-compatible JSON work. Writing `.aseprite`, MCP and Lua are not done yet.
+> **Status: early development.** Reading, rendering, PNG/GIF/APNG export, sprite sheets with
+> Aseprite-compatible JSON, writing `.aseprite`, palettes and color-mode conversion work.
 > See [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md).
 
 ## Why
@@ -37,12 +37,14 @@ hsprite -b --split-layers hero.aseprite --save-as {layer}-{frame}.png
 hsprite -b --list-layers --list-tags hero.aseprite
 ```
 
-Implemented `aseprite -b` options: `--save-as` (PNG, GIF, unchanged `.aseprite`), `--sheet`,
+Implemented `aseprite -b` options: `--save-as` (PNG, GIF, APNG, `.aseprite`), `--sheet`,
 `--data`, `--format`, `--sheet-type`, `--sheet-pack`, `--sheet-width/height/columns/rows`,
 `--border-padding`, `--shape-padding`, `--inner-padding`, `--trim`, `--trim-sprite`,
 `--extrude`, `--merge-duplicates`, `--ignore-empty`, `--split-layers`, `--split-tags`,
 `--split-slices`, `--crop`, `--slice`, `--scale`, `--layer`, `--ignore-layer`, `--all-layers`,
-`--tag`, `--frame-range`, `--oneframe`, `--filename-format`, `--list-layers`,
+`--tag`, `--frame-range`, `--oneframe`, `--filename-format`, `--tagname-format`,
+`--split-grid`, `--trim-by-grid`, `--palette`, `--color-mode`, `--dithering-algorithm`,
+`--dithering-matrix`, `--list-layers`,
 `--list-layer-hierarchy`, `--list-tags`, `--list-slices`. Options that are not implemented yet
 fail with a clear message that names the milestone (`hsprite --help` lists everything).
 
@@ -64,7 +66,8 @@ Rendering is checked against output from real Aseprite (see [corpus/README.md](c
 
 | Crate | What it does |
 |---|---|
-| `hs-core` | Document model (`Sprite`, layers, frames, cels, tags, slices, tilesets); loads files via [`aseprite-io`](https://crates.io/crates/aseprite-io) |
+| `hs-core` | Document model (`Sprite`, layers, frames, cels, tags, slices, tilesets), edits, palettes and color modes; reads and writes files via [`aseprite-io`](https://crates.io/crates/aseprite-io) |
+| `hs-draw` | Drawing: pixels, lines, rectangles, ellipses, bucket fill, outline, replace color, rotation |
 | `hs-render` | Deterministic CPU compositor: 19 blend modes, opacity, groups, z-index, indexed color, tilemaps |
 | `hs-export` | PNG and GIF, sprite-sheet layout, Aseprite-format JSON, file-name templates; golden tests |
 | `hs-cli` | The `hsprite` binary |

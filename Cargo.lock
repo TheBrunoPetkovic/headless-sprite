@@ -102,6 +102,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hs-draw"
+version = "0.0.1"
+dependencies = [
+ "hs-core",
+]
+
+[[package]]
 name = "hs-export"
 version = "0.0.1"
 dependencies = [
