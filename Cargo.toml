@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "tools/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.87"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/TheBrunoPetkovic/headless-sprite"
+authors = ["The headless-sprite contributors"]
+
+[workspace.dependencies]
+hs-core = { path = "crates/hs-core", version = "0.0.1" }
+hs-render = { path = "crates/hs-render", version = "0.0.1" }
+hs-export = { path = "crates/hs-export", version = "0.0.1" }
+aseprite-io = "0.2"
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

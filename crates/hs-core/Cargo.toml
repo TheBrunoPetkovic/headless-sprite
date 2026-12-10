@@ -1,0 +1,16 @@
+[package]
+name = "hs-core"
+description = "Document model for headless-sprite: sprites, layers, frames, cels, tags, slices, tilesets."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+aseprite-io.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,125 @@
+# headless-sprite — roadmap
+
+Procjene pretpostavljaju jednog developera uz AI pomoć, part-time (~15–20 h tjedno).
+Svaki milestone ima **izlazni kriterij** — ne ide se dalje dok nije ispunjen.
+
+```
+Tjedan:  1    2    3    4    5    6    7    8    9   10   11   12   13
+M0       ███
+M1            ████████
+M2                      ██████  → v0.1 (prvi javni release)
+M3                            ██████████
+M4                                      ██████  → v0.2 (MCP launch)
+M5                                            ██████████████  → v0.3 (drop-in)
+M6                                                          ████████████  → v1.0
+```
+
+---
+
+## M0 — Temelji (tjedan 1)
+
+- [ ] GitHub repo *(na tebi)*
+- [x] Cargo workspace: `hs-core`, `hs-render`, `hs-export`, `hs-cli`, `tools/corpus-gen`
+- [x] Licenca MIT OR Apache-2.0, `CLEANROOM.md`, PR template s clean-room potvrdom
+- [x] CI: `cargo fmt`, `clippy -D warnings`, testovi na Linux/macOS/Windows, MSRV 1.87
+- [ ] Rezervirati ime na crates.io (kad se odluči konačno ime)
+- [x] **Spike**: `aseprite-io` učitava 32 stvarne datoteke → dependency (`docs/decisions/0001-format.md`)
+- [x] **Golden korpus v0**: 13 datoteka s izlazom iz Asepritea 1.2.25 + 19 sprajtova iz Asepriteovih testova
+- [x] `tools/corpus-gen` (22 datoteke: svih 19 blend modeova × 3 opacityja, opacity, z-index, grayscale)
+      + `corpus/regen.sh`
+- [ ] **Pokrenuti `corpus/regen.sh` s pravim Asepriteom** *(na tebi — treba licenca)*
+- [x] Test harness: `cargo test` uspoređuje izlaz s Asepriteovim sheetovima piksel po piksel
+
+**Izlaz:** CI zelen, korpus postoji, odluka o format sloju zapisana u `docs/decisions/0001-format.md`. ✅ (osim repoa i regen.sh)
+
+## M1 — Čitanje i render (tjedni 2–3)
+
+- [x] Parser svih chunkova (preko `aseprite-io`)
+- [x] `hs-core` model + konverzija iz formata
+- [x] Kompozitor: svih 19 blend modeova, layer/cel opacity, grupe, z-index, skriveni slojevi,
+      indexed i grayscale → RGBA, transparent index, tilemapovi
+- [ ] Potvrditi blend modeove, opacity, z-index i izolirane grupe na golden korpusu (čeka regen.sh)
+- [ ] Pixel ratio (nekvadratni pikseli) u exportu
+- [x] CLI: `-b`, `--save-as out.png` (frame po datoteci, `{frame}` u imenu), `--scale`, `--oneframe`,
+      `--layer`, `--ignore-layer`, `--all-layers`, `--list-layers`, `--list-layer-hierarchy`, `--list-tags`, `--list-slices`
+      (+ `--split-layers`, `--tag`, `--frame-range`, `--ignore-empty`, `--filename-format`)
+- [x] `hsprite info file.aseprite --json` i `hsprite render`
+- [ ] Fuzzing parsera (`cargo-fuzz`)
+
+**Izlaz:** svaki frame svake datoteke u korpusu pixel-identičan; parser 1 h fuzzan bez panica.
+
+## M2 — Sprite sheetovi i JSON → **v0.1** (tjedni 4–5)
+
+- [ ] `--sheet` s tipovima horizontal, vertical, rows, columns, packed (rect packer)
+- [ ] `--data` u `json-hash` i `json-array`, polja identična Asepriteovim (frames, meta, frameTags, layers, slices)
+- [ ] Padding (`--border/shape/inner-padding`), `--extrude`, `--merge-duplicates`, `--ignore-empty`
+- [ ] `--trim`, `--trim-sprite`, `--trim-by-grid`, `--crop`, `--slice`
+- [ ] `--split-layers`, `--split-tags`, `--split-slices`, `--split-grid`, `--filename-format`, `--tagname-format`
+- [ ] GIF i APNG izvoz animacije (trajanje po frameu, tag loop smjer)
+- [ ] Benchmark vs `aseprite -b`, Docker image (`FROM scratch`), Homebrew tap, prebuilt binaryji (cargo-dist)
+
+**Izlaz:** sheet + JSON identični za cijeli korpus.
+**Release v0.1** — "Export .aseprite files in CI without Aseprite". Objava: r/gamedev, r/rust, r/PixelArt,
+This Week in Rust, Show HN.
+
+## M3 — Pisanje i uređivanje (tjedni 5–7)
+
+- [ ] Writer: model → `.aseprite`; round-trip testovi; ručna provjera otvaranja u Asepriteu
+- [ ] Operacije u `hs-core`: dodaj/makni/premjesti sloj, frame, cel; linked celovi; tagovi; slices; user data
+- [ ] `hs-draw`: pixel, linija (pixel-perfect), rect, elipsa, flood fill (contiguous/global, tolerancija),
+      brushevi, outline, replace color, flip/rotate/resize/crop/trim
+- [ ] Color mode konverzija + dithering (none / ordered bayer 2/4/8), `--palette`, `--color-mode`
+- [ ] Učitavanje paleta (`.gpl`, `.pal`, `.hex`, PNG)
+
+**Izlaz:** datoteke koje zapišemo otvaraju se u Asepriteu bez upozorenja i izgledaju isto.
+
+## M4 — MCP server → **v0.2** (tjedni 7–8)
+
+- [ ] `hsprite mcp` (rmcp, stdio) s alatima iz PLAN.md §6
+- [ ] Format pixel mape (znakovna mreža + legenda) — dokumentiran, isti za čitanje i pisanje
+- [ ] `render_preview` vraća sliku; `lint` i `diff` za samoprovjeru agenta
+- [ ] Upute za Claude Code / Codex / Cursor (`claude mcp add hsprite -- hsprite mcp`)
+- [ ] Demo: agent nacrta i animira lika u 16×16 → GIF u README
+
+**Izlaz:** demo radi end-to-end na čistom stroju bez Asepritea.
+**Release v0.2** — "Pixel art for AI agents, zero installs". Objava + prijava u MCP registre i awesome-mcp liste.
+
+## M5 — Lua kompatibilnost → **v0.3** (tjedni 8–11)
+
+- [ ] Prikupiti Lua skripte koje generiraju postojeći Aseprite MCP serveri → lista API-ja po učestalosti
+- [ ] `mlua` (lua54, vendored); `app`, `app.sprite`, `app.open`, `Sprite()`, `Layer`, `Cel`, `Image`,
+      `Frame`, `Tag`, `Palette`, `Color`, `Point`, `Rectangle`, `Size`, `Selection`, `app.command` (podskup),
+      `app.useTool` (pencil, line, rectangle, ellipse, paint_bucket), `app.transaction`, `json`
+- [ ] `--script`, `--script-param` (`app.params`)
+- [ ] Compat matrica generirana iz testova
+- [ ] Test: 2+ postojeća MCP servera s `ASEPRITE_PATH=hsprite` prolaze svoje primjere
+
+**Izlaz:** compat matrica u README, postojeći serveri rade nepromijenjeni.
+**Release v0.3** — "Drop-in replacement for aseprite -b".
+
+## M6 — Tilemapovi, WASM, Python → **v1.0** (tjedni 11–13)
+
+- [ ] Tilemap slojevi i tilesetovi do kraja (flipovi, `--export-tileset`)
+- [ ] `hs-wasm` + npm paket (bez Lua); web demo stranica
+- [ ] `hs-py` (PyO3 + maturin) wheel
+- [ ] Dokumentacija (mdBook), stabilni API crateova, semver
+
+**Izlaz:** korpus v1 (~50 datoteka) 100 % zelen na svim targetima.
+**Release v1.0.**
+
+---
+
+## Kasnije (namjerno izvan v1.0)
+
+- Interaktivni `--shell` REPL
+- Pomoćnici za animaciju (interpolacija, onion skin render za agente)
+- Paleta iz referentne slike, automatsko shading po rampi
+- Godot / Bevy / Unity importer pluginovi koji koriste `hs-format`
+- Server mod (HTTP) za batch export
+
+## Prvi koraci (ovaj tjedan)
+
+1. Kupiti ili instalirati Aseprite (Steam/itch) — samo za golden korpus.
+2. Instalirati Rust (`rustup`) ako već nije.
+3. Odlučiti konačno ime → provjeriti GitHub, crates.io, npm, PyPI.
+4. Napraviti repo i pokrenuti M0 (mogu odmah postaviti workspace i CI).

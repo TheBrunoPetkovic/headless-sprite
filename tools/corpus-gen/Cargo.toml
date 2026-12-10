@@ -1,0 +1,14 @@
+[package]
+name = "corpus-gen"
+description = "Writes the generated .aseprite files in corpus/generated (inputs for golden tests)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+aseprite-io.workspace = true
+
+[lints]
+workspace = true

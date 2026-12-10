@@ -1,0 +1,21 @@
+[package]
+name = "hs-export"
+description = "Exporters for headless-sprite: PNG, file-name templates, sprite sheets and JSON data."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+hs-core.workspace = true
+hs-render.workspace = true
+png.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

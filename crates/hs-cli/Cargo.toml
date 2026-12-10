@@ -1,0 +1,25 @@
+[package]
+name = "hs-cli"
+description = "hsprite: headless pixel-art engine for .aseprite files, with an aseprite -b compatible CLI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "hsprite"
+path = "src/main.rs"
+
+[dependencies]
+hs-core.workspace = true
+hs-render.workspace = true
+hs-export.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+aseprite-io.workspace = true
+
+[lints]
+workspace = true
