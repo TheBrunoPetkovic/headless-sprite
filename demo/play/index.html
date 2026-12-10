@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>headless-sprite — .aseprite in your browser</title>
+<meta name="description" content="Open, play and export Aseprite files in the browser. No Aseprite, no upload: headless-sprite compiled to WebAssembly.">
+<style>
+  :root {
+    --bg: #14141c; --panel: #1d1d28; --line: #2c2c3a; --text: #e8e6f0; --muted: #9a97ad;
+    --accent: #f7c436; --accent-ink: #231a00; --err: #ff6b6b;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); }
+  header { max-width: 1120px; margin: 0 auto; padding: 28px 20px 8px; display: flex;
+    gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font: 700 22px/1.2 var(--mono); margin: 0; letter-spacing: -0.02em; }
+  header h1 span { color: var(--accent); }
+  header p { margin: 0; color: var(--muted); flex: 1 1 300px; }
+  header nav a { font-size: 14px; margin-left: 14px; }
+  main { max-width: 1120px; margin: 0 auto; padding: 12px 20px 40px; display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  #stage { display: flex; flex-direction: column; min-height: 520px; }
+  #view { position: relative; flex: 1; display: grid; place-items: center; overflow: auto;
+    border-radius: 10px 10px 0 0; min-height: 420px;
+    background: repeating-conic-gradient(#262633 0 25%, #1f1f2a 0 50%) 0 0 / 16px 16px; }
+  #view canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  #drop { position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    color: var(--muted); pointer-events: none; padding: 20px; }
+  #drop strong { display: block; color: var(--text); font-size: 18px; margin-bottom: 4px; }
+  #view.dragging { outline: 2px dashed var(--accent); outline-offset: -8px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;
+    padding: 12px 14px; border-top: 1px solid var(--line); }
+  .controls label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  button, select, .file { font: inherit; font-size: 14px; color: var(--text); background: #2a2a38;
+    border: 1px solid #3a3a4c; border-radius: 7px; padding: 6px 11px; cursor: pointer; }
+  button:hover, .file:hover { border-color: #55556c; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  input[type=range] { accent-color: var(--accent); }
+  #frameLabel { font: 13px var(--mono); color: var(--muted); min-width: 92px; }
+  aside { display: flex; flex-direction: column; gap: 16px; }
+  aside section { padding: 14px 16px; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+    margin: 0 0 10px; font-weight: 600; }
+  .samples { display: flex; flex-wrap: wrap; gap: 8px; }
+  .file input { display: none; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+  dt { color: var(--muted); } dd { margin: 0; font-family: var(--mono); font-size: 13px; }
+  ul.list { list-style: none; padding: 0; margin: 8px 0 0; font: 13px var(--mono); }
+  ul.list li { padding: 3px 0; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }
+  ul.list li span { color: var(--muted); }
+  .exports { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #status { font-size: 13px; color: var(--muted); min-height: 1.5em; }
+  #status.err { color: var(--err); }
+  #sheetOut { padding: 14px 16px; display: none; }
+  #sheetOut img { max-width: 100%; image-rendering: pixelated; display: block; margin-top: 8px;
+    background: repeating-conic-gradient(#262633 0 25%, #1f1f2a 0 50%) 0 0 / 12px 12px; }
+  #sheetOut pre { max-height: 220px; overflow: auto; background: #15151d; border-radius: 6px;
+    padding: 10px; font: 12px/1.45 var(--mono); color: #cfcde0; margin: 10px 0 0; }
+  footer { max-width: 1120px; margin: 0 auto; padding: 0 20px 40px; color: var(--muted); font-size: 13px; }
+  code { font-family: var(--mono); font-size: 0.92em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>headless<span>-</span>sprite</h1>
+  <p>Open, play and export <code>.aseprite</code> files right here. Rust compiled to WebAssembly: no Aseprite, nothing is uploaded.</p>
+  <nav><a href="../">About</a> <a href="https://github.com/TheBrunoPetkovic/headless-sprite">GitHub</a></nav>
+</header>
+
+<main>
+  <div>
+    <div id="stage" class="panel">
+      <div id="view">
+        <canvas id="canvas" width="1" height="1"></canvas>
+        <div id="drop"><div><strong>Drop an .aseprite file here</strong>or pick a sample on the right</div></div>
+      </div>
+      <div class="controls">
+        <button id="play" disabled>Pause</button>
+        <input id="frame" type="range" min="0" max="0" value="0" disabled aria-label="Frame">
+        <span id="frameLabel">–</span>
+        <label>Tag <select id="tag" disabled><option value="">all frames</option></select></label>
+        <label>Zoom <input id="zoom" type="range" min="1" max="24" value="12"></label>
+      </div>
+    </div>
+    <div id="sheetOut" class="panel" style="margin-top:20px">
+      <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0">Sprite sheet</h2>
+      <img id="sheetImg" alt="Exported sprite sheet">
+      <pre id="sheetJson"></pre>
+    </div>
+  </div>
+
+  <aside>
+    <section class="panel">
+      <h2>Open</h2>
+      <div class="samples">
+        <button data-sample="campfire.aseprite">Campfire</button>
+        <button data-sample="coin.aseprite">Coin</button>
+        <button data-sample="slime.aseprite">Slime</button>
+        <label class="file">Your file…<input id="fileInput" type="file" accept=".aseprite,.ase"></label>
+      </div>
+      <p id="status"></p>
+    </section>
+
+    <section class="panel">
+      <h2>Sprite</h2>
+      <dl id="facts"><dt>–</dt><dd></dd></dl>
+      <ul class="list" id="layers"></ul>
+    </section>
+
+    <section class="panel">
+      <h2>Export</h2>
+      <div class="exports">
+        <div class="row">
+          <button id="dlFrame" disabled>Frame as PNG</button>
+          <button id="dlAse" disabled>.aseprite</button>
+        </div>
+        <div class="row">
+          <select id="sheetType" disabled>
+            <option value="horizontal">horizontal</option>
+            <option value="vertical">vertical</option>
+            <option value="rows" selected>rows</option>
+            <option value="columns">columns</option>
+            <option value="packed">packed</option>
+          </select>
+          <select id="dataFormat" disabled>
+            <option value="hash">JSON hash</option>
+            <option value="array">JSON array</option>
+          </select>
+          <button id="sheet" class="primary" disabled>Sprite sheet</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<footer>
+  The same engine runs as a CLI that is compatible with <code>aseprite -b</code>, an MCP server for AI agents, Lua scripts and a Python module.
+  The sample sprites were drawn with hsprite's Lua API (<a href="../samples/make-samples.lua">script</a>).
+</footer>
+
+<script type="module">
+import init, { Sprite } from "../pkg/hs_wasm.js";
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+const view = $("view");
+let sprite = null, name = "", info = null, frames = [], order = [], pos = 0;
+let playing = true, timer = null, bitmaps = [];
+
+function status(msg, err = false) {
+  $("status").textContent = msg;
+  $("status").className = err ? "err" : "";
+}
+
+function download(bytes, filename, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function playback(tag) {
+  // Frame order for a tag, following its direction like Aseprite's preview.
+  if (!tag) return frames.map((_, i) => i);
+  const fwd = []; for (let i = tag.from; i <= tag.to; i++) fwd.push(i);
+  const rev = [...fwd].reverse();
+  switch (tag.direction) {
+    case "reverse": return rev;
+    case "pingpong": return fwd.concat(rev.slice(1, -1));
+    case "pingpong_reverse": return rev.concat(fwd.slice(1, -1));
+    default: return fwd;
+  }
+}
+
+function draw() {
+  if (!sprite) return;
+  const f = order[pos];
+  const z = +$("zoom").value;
+  canvas.width = info.width * z; canvas.height = info.height * z;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bitmaps[f], 0, 0, canvas.width, canvas.height);
+  $("frame").value = f;
+  $("frameLabel").textContent = `frame ${f + 1}/${frames.length} · ${frames[f]}ms`;
+}
+
+function tick() {
+  clearTimeout(timer);
+  if (!sprite || !playing) return;
+  timer = setTimeout(() => { pos = (pos + 1) % order.length; draw(); tick(); }, frames[order[pos]] || 100);
+}
+
+async function load(bytes, filename) {
+  try {
+    const next = new Sprite(bytes);
+    sprite?.free();
+    sprite = next; name = filename.replace(/\.(aseprite|ase)$/i, "");
+  } catch (e) {
+    status(`Could not open ${filename}: ${e.message ?? e}`, true);
+    return;
+  }
+  info = JSON.parse(sprite.info());
+  frames = info.frames;
+  bitmaps = await Promise.all(frames.map((_, i) => {
+    const data = new ImageData(new Uint8ClampedArray(sprite.renderRgba(i)), info.width, info.height);
+    return createImageBitmap(data);
+  }));
+  // Pick a zoom that fits.
+  const fit = Math.max(1, Math.min(24, Math.floor(Math.min(560 / info.width, 420 / info.height))));
+  $("zoom").value = fit;
+
+  $("drop").style.display = "none";
+  $("frame").max = frames.length - 1;
+  const tagSel = $("tag");
+  tagSel.innerHTML = '<option value="">all frames</option>' +
+    info.tags.map((t, i) => `<option value="${i}">${t.name} (${t.from + 1}–${t.to + 1}, ${t.direction})</option>`).join("");
+  tagSel.value = info.tags.length ? "0" : "";
+  order = playback(info.tags[0]); pos = 0;
+  for (const id of ["play", "frame", "tag", "dlFrame", "dlAse", "sheetType", "dataFormat", "sheet"]) $(id).disabled = false;
+
+  const total = frames.reduce((a, b) => a + b, 0);
+  $("facts").innerHTML = [
+    ["file", filename], ["size", `${info.width} × ${info.height}`], ["mode", info.colorMode],
+    ["frames", `${frames.length} (${total} ms)`], ["palette", info.paletteSize ? `${info.paletteSize} colors` : "–"],
+    ["slices", info.slices.length ? info.slices.join(", ") : "–"],
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${String(v).replace(/</g, "&lt;")}</dd>`).join("");
+  $("layers").innerHTML = info.layers.map(l =>
+    `<li>${l.name.replace(/</g, "&lt;")}<span>${l.kind}${l.visible ? "" : " · hidden"}${l.blendMode !== "normal" ? " · " + l.blendMode : ""}${l.opacity < 255 ? " · " + l.opacity : ""}</span></li>`).join("");
+  $("sheetOut").style.display = "none";
+  status(`Opened ${filename} (${bytes.length.toLocaleString()} bytes).`);
+  draw(); tick();
+}
+
+async function loadSample(file) {
+  status(`Loading ${file}…`);
+  const res = await fetch(`../samples/${file}`);
+  if (!res.ok) { status(`Could not load ${file}`, true); return; }
+  await load(new Uint8Array(await res.arrayBuffer()), file);
+}
+
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; tick(); };
+$("frame").oninput = (e) => {
+  playing = false; $("play").textContent = "Play"; clearTimeout(timer);
+  const f = +e.target.value; const i = order.indexOf(f);
+  if (i >= 0) pos = i; else { order = frames.map((_, k) => k); $("tag").value = ""; pos = f; }
+  draw();
+};
+$("tag").onchange = (e) => {
+  order = playback(e.target.value === "" ? null : info.tags[+e.target.value]); pos = 0; draw(); tick();
+};
+$("zoom").oninput = draw;
+$("dlFrame").onclick = () => {
+  const f = order[pos];
+  download(sprite.renderPng(f, +$("zoom").value), `${name}-${f + 1}.png`, "image/png");
+};
+$("dlAse").onclick = () => download(sprite.toAseprite(), `${name}.aseprite`, "application/octet-stream");
+$("sheet").onclick = () => {
+  const type = $("sheetType").value;
+  const cols = Math.ceil(Math.sqrt(frames.length));
+  const s = sprite.sheet(type, cols, $("dataFormat").value === "array", name);
+  const png = s.png, json = s.json; s.free();
+  const url = URL.createObjectURL(new Blob([png], { type: "image/png" }));
+  $("sheetImg").src = url;
+  $("sheetJson").textContent = json;
+  $("sheetOut").style.display = "block";
+  download(png, `${name}-sheet.png`, "image/png");
+  download(json, `${name}-sheet.json`, "application/json");
+  status("Sprite sheet and JSON downloaded (Aseprite's JSON layout).");
+};
+document.querySelectorAll("[data-sample]").forEach(b => b.onclick = () => loadSample(b.dataset.sample));
+$("fileInput").onchange = async (e) => {
+  const f = e.target.files[0]; if (f) await load(new Uint8Array(await f.arrayBuffer()), f.name);
+};
+for (const ev of ["dragenter", "dragover"]) view.addEventListener(ev, (e) => { e.preventDefault(); view.classList.add("dragging"); });
+for (const ev of ["dragleave", "drop"]) view.addEventListener(ev, () => view.classList.remove("dragging"));
+view.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0]; if (f) await load(new Uint8Array(await f.arrayBuffer()), f.name);
+});
+
+try {
+  await init();
+  await loadSample("campfire.aseprite");
+} catch (e) {
+  status(`WebAssembly failed to load: ${e.message ?? e}`, true);
+}
+</script>
+</body>
+</html>

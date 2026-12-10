@@ -117,6 +117,7 @@ impl Sprite {
             .map(|i| {
                 let l = &s.layers[i];
                 json!({
+                    "index": i,
                     "name": s.layer_path(i),
                     "kind": match l.kind {
                         LayerKind::Image => "image",
@@ -150,6 +151,22 @@ impl Sprite {
         Ok(self.render(frame, 1.0)?.data)
     }
 
+    /// RGBA pixels of one layer (by its `index` in `info()`) alone, as if it were the only
+    /// visible layer. Groups render with their children.
+    #[wasm_bindgen(js_name = renderLayerRgba)]
+    pub fn render_layer_rgba(&self, frame: usize, layer: usize) -> Result<Vec<u8>, JsError> {
+        let frame = self.frame(frame)?;
+        if layer >= self.inner.layers.len() {
+            return Err(JsError::new("no such layer"));
+        }
+        let opts = RenderOptions {
+            include_hidden: true,
+            only_layers: Some(vec![layer]),
+            exclude_layers: Vec::new(),
+        };
+        Ok(render_frame(&self.inner, frame, &opts).data)
+    }
+
     /// A rendered frame as PNG, optionally zoomed (nearest neighbour).
     #[wasm_bindgen(js_name = renderPng)]
     pub fn render_png(&self, frame: usize, scale: Option<f64>) -> Result<Vec<u8>, JsError> {
@@ -159,12 +176,15 @@ impl Sprite {
 
     /// A sprite sheet of all frames. `sheetType`: horizontal, vertical, rows, columns or
     /// packed; `columns` applies to rows/columns sheets; `array` picks the JSON-array layout.
+    /// `title` names the frames in the JSON like the CLI does (`{title} {frame}.aseprite`).
     pub fn sheet(
         &self,
         sheet_type: Option<String>,
         columns: Option<u32>,
         array: Option<bool>,
+        title: Option<String>,
     ) -> Result<SpriteSheet, JsError> {
+        let title = title.unwrap_or_else(|| "Sprite".into());
         let s = &self.inner;
         let sheet_type = match sheet_type.as_deref() {
             None => SheetType::Horizontal,
@@ -188,9 +208,9 @@ impl Sprite {
         let items: Vec<SheetItem> = (0..s.frames.len())
             .map(|f| {
                 let name = if many {
-                    format!("Sprite {f}.aseprite")
+                    format!("{title} {f}.aseprite")
                 } else {
-                    "Sprite.aseprite".to_string()
+                    format!("{title}.aseprite")
                 };
                 SheetItem::new(
                     render_frame(s, f, &RenderOptions::default()),
@@ -202,7 +222,7 @@ impl Sprite {
         let sheet = build_sheet(&items, &opts);
         let indexed = s.color_mode == ColorMode::Indexed && !s.palette.is_empty();
         let meta = JsonMeta {
-            image: Some("sheet.png".into()),
+            image: Some(format!("{title}.png")),
             format: if indexed { "I8" } else { "RGBA8888" }.into(),
             size: (sheet.image.width, sheet.image.height),
             scale: 1.0,

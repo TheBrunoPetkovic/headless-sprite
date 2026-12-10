@@ -1,138 +1,158 @@
-# headless-sprite *(working name)*
+<p align="center">
+  <a href="https://thebrunopetkovic.github.io/headless-sprite/"><img src="demo/social.png" alt="headless-sprite: Aseprite files, without Aseprite" width="720"></a>
+</p>
 
-A headless pixel-art engine that reads `.aseprite` files, renders them exactly like Aseprite, and
-exports them — as a single small Rust binary (`hsprite`), with no Aseprite installation required.
-It also comes with an MCP server for AI agents, Lua scripting (Aseprite API subset), and Python
-and WebAssembly bindings.
+<p align="center">
+  <a href="https://thebrunopetkovic.github.io/headless-sprite/"><b>Website and live demo</b></a> ·
+  <a href="docs/mcp.md">MCP server</a> ·
+  <a href="docs/lua.md">Lua API</a> ·
+  <a href="ROADMAP.md">Roadmap</a>
+  <br><br>
+  <a href="https://github.com/TheBrunoPetkovic/headless-sprite/actions/workflows/ci.yml"><img src="https://github.com/TheBrunoPetkovic/headless-sprite/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License: MIT OR Apache-2.0">
+</p>
 
-> **Status: early development.** Reading, rendering, PNG/GIF/APNG export, sprite sheets with
-> Aseprite-compatible JSON, writing `.aseprite`, palettes, color-mode conversion, an MCP server,
-> Lua scripts (Aseprite API subset), Python and WebAssembly bindings work. Not released yet.
-> See [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md).
+# headless-sprite
 
-**[Try it in the browser →](https://thebrunopetkovic.github.io/headless-sprite/)** Open, play and export `.aseprite`
-files with the WebAssembly build; nothing is uploaded.
+**Read, render, edit and export `.aseprite` files without Aseprite.** One small Rust binary,
+`hsprite`, that you can call from build scripts, CI, AI agents, Lua, Python or the browser.
+
+- **Drop-in for `aseprite -b`.** Same options, processed left to right. Sprite sheets and JSON in
+  Aseprite's format, PNG/GIF/APNG, layers, tags, slices, palettes, color modes.
+- **MCP server for AI agents.** Agents draw with text pixel maps and shapes, look at the result,
+  lint it and export it. `claude mcp add hsprite -- hsprite mcp`
+- **Aseprite's Lua API.** `--script` runs scripts written for Aseprite (`app`, `Sprite`, `Layer`,
+  `Cel`, `Image`, `app.useTool`, `app.command`, `json`, …).
+- **Python and WebAssembly.** `import headless_sprite`, or render sprites in the browser with no
+  server. [The website](https://thebrunopetkovic.github.io/headless-sprite/) runs on it.
+
+> **Status: preview.** Everything above works and is tested on Linux, macOS and Windows, but there
+> is no release yet: install from source. See [what has been verified](#compatibility).
 
 ## Why
 
-Every tool that automates `.aseprite` files today — game build pipelines and the many pixel-art
-MCP servers — shells out to a locally installed Aseprite in batch mode, which needs a license or a
-self-compiled build on every machine and CI runner. `hsprite` aims to be a drop-in replacement for
-`aseprite -b`, in one ~1 MB binary that runs anywhere.
+Tools that automate `.aseprite` files (game asset pipelines, the many pixel-art MCP servers)
+shell out to a locally installed Aseprite in batch mode. That needs a license and an install on
+every machine and CI runner, and it cannot run in a browser. `hsprite` does the same job in a
+single binary that runs anywhere.
 
-## Quick start
+## Install
 
 ```sh
-cargo install --path crates/hs-cli      # installs `hsprite`
+cargo install --git https://github.com/TheBrunoPetkovic/headless-sprite hs-cli
+```
 
-hsprite info hero.aseprite              # layers, frames, tags, slices
-hsprite info hero.aseprite --json
+This needs a [Rust toolchain](https://rustup.rs) and installs the `hsprite` command. Pre-built
+binaries, `pip install` and npm packages are planned.
 
-hsprite render hero.aseprite -o hero.png --scale 4
-hsprite render hero.aseprite -o walk_{frame01}.png --tag walk
+## Command line
 
-# sprite sheet + JSON for a game engine (packed, trimmed, tags/layers/slices in the JSON)
+```sh
+hsprite info hero.aseprite                       # layers, frames, tags, slices (--json too)
+hsprite render hero.aseprite -o hero.gif --scale 4
 hsprite sheet art/*.aseprite -o atlas.png --data atlas.json --trim --padding 1
 
-# aseprite -b compatible (options are processed left to right, like Aseprite)
+# aseprite -b compatible
 hsprite -b hero.aseprite --sheet hero.png --data hero.json --format json-array --list-tags
-hsprite -b hero.aseprite --scale 2 --save-as out/hero.png        # hero1.png, hero2.png, …
-hsprite -b hero.aseprite --save-as hero.gif
-hsprite -b --split-layers hero.aseprite --save-as {layer}-{frame}.png
-hsprite -b --list-layers --list-tags hero.aseprite
+hsprite -b --split-tags hero.aseprite --scale 8 --save-as "{tag}.gif"
+hsprite -b hero.aseprite --palette db16.gpl --color-mode indexed --save-as hero-16.aseprite
+hsprite -b hero.aseprite --script-param size=32 --script outline.lua --save-as out.png
 ```
 
-Implemented `aseprite -b` options: `--save-as` (PNG, GIF, APNG, `.aseprite`), `--sheet`,
-`--data`, `--format`, `--sheet-type`, `--sheet-pack`, `--sheet-width/height/columns/rows`,
-`--border-padding`, `--shape-padding`, `--inner-padding`, `--trim`, `--trim-sprite`,
-`--extrude`, `--merge-duplicates`, `--ignore-empty`, `--split-layers`, `--split-tags`,
-`--split-slices`, `--crop`, `--slice`, `--scale`, `--layer`, `--ignore-layer`, `--all-layers`,
-`--tag`, `--frame-range`, `--oneframe`, `--filename-format`, `--tagname-format`,
-`--split-grid`, `--trim-by-grid`, `--palette`, `--color-mode`, `--dithering-algorithm`,
-`--dithering-matrix`, `--script`, `--script-param`, `--export-tileset`, `--list-layers`,
-`--list-layer-hierarchy`, `--list-tags`, `--list-slices`. Options that are not implemented yet
-fail with a clear message that names the milestone (`hsprite --help` lists everything).
+<details>
+<summary>Supported <code>aseprite -b</code> options</summary>
 
-## For AI agents (MCP)
+`--save-as` (PNG, GIF, APNG, `.aseprite`), `--sheet`, `--data`, `--format`, `--sheet-type`,
+`--sheet-pack`, `--sheet-width/height/columns/rows`, `--border-padding`, `--shape-padding`,
+`--inner-padding`, `--trim`, `--trim-sprite`, `--trim-by-grid`, `--extrude`, `--merge-duplicates`,
+`--ignore-empty`, `--split-layers`, `--split-tags`, `--split-slices`, `--split-grid`, `--crop`,
+`--slice`, `--scale`, `--layer`, `--ignore-layer`, `--all-layers`, `--tag`, `--frame-range`,
+`--oneframe`, `--filename-format`, `--tagname-format`, `--list-layers`,
+`--list-layer-hierarchy`, `--list-tags`, `--list-slices`, `--palette`, `--color-mode`,
+`--dithering-algorithm`, `--dithering-matrix`, `--script`, `--script-param`, `--export-tileset`.
+
+Options that are not implemented fail with a clear message; `hsprite --help` lists everything.
+</details>
+
+## AI agents (MCP)
 
 ```sh
-claude mcp add hsprite -- hsprite mcp
+claude mcp add hsprite -- hsprite mcp                    # Claude Code
+hsprite mcp --allow-scripts                              # also expose run_lua
 ```
 
-`hsprite mcp` gives agents tools to create sprites, draw with text pixel maps and shapes, look at
-the result (`render_preview` returns an image), lint, diff and export sheets/GIFs/`.aseprite`.
-See [docs/mcp.md](docs/mcp.md).
+Tools: `sprite_new`, `sprite_open`, `sprite_save`, `layer_add`, `layer_set`, `frame_add`,
+`frame_set`, `tag_set`, `draw_pixel_map`, `get_pixel_map`, `draw_shapes`, `palette_set`,
+`color_mode_set`, `render_preview` (returns an image), `export`, `lint`, `diff`, `run_lua`.
+Setup for Codex, Cursor and Claude Desktop is in [docs/mcp.md](docs/mcp.md).
 
-![A slime drawn and animated through the MCP tools](docs/demo/slime.gif)
+<img src="docs/demo/slime.gif" alt="A slime drawn and animated through the MCP tools" width="128">
 
-## Lua scripts
+## Lua, Python, browser
 
-Scripts written for `aseprite -b --script` run without Aseprite, as long as they stay within the
-headless part of the API (`app`, `Sprite`, `Layer`, `Cel`, `Image`, `app.useTool`, a subset of
-`app.command`, `json`, …):
-
-```sh
-hsprite -b hero.aseprite --script-param scale=2 --script tools/outline.lua --save-as out.png
+```lua
+-- hsprite -b --script coin.lua
+local spr = Sprite(16, 16)
+app.useTool{ tool="filled_ellipse", color=Color(247, 196, 54), points={ Point(2, 2), Point(13, 13) } }
+spr:saveAs("coin.aseprite")
 ```
 
-Existing tools that call Aseprite (for example MCP servers that generate Lua) can point
-`ASEPRITE_PATH` at `hsprite`. See [docs/lua.md](docs/lua.md) for what is supported.
-
-## Python and WebAssembly
+Existing tools that drive Aseprite through Lua can point `ASEPRITE_PATH` at `hsprite`, as long as
+their scripts stay within [the supported API](docs/lua.md).
 
 ```python
-import headless_sprite as hs          # crates/hs-py (maturin wheel)
+import headless_sprite as hs                     # crates/hs-py, built with maturin
 s = hs.Sprite.open("hero.aseprite")
 open("hero.png", "wb").write(s.render_png(0, scale=4))
 ```
 
 ```js
-import init, { Sprite } from "./pkg/hs_wasm.js";   // crates/hs-wasm (wasm-pack)
-const sprite = new Sprite(bytes);
-const png = sprite.renderPng(0, 4);
+import init, { Sprite } from "./pkg/hs_wasm.js"; // crates/hs-wasm, built with wasm-bindgen
+await init();
+const png = new Sprite(bytes).renderPng(0, 4);
 ```
-
-Documentation for everything is collected in an [mdBook](book/) (`mdbook serve book`).
 
 ## Compatibility
 
-Rendering is checked against output from real Aseprite (see [corpus/README.md](corpus/README.md)):
+Output is compared with real Aseprite output, pixel by pixel and JSON field by field
+([corpus](corpus/README.md)):
 
-- ✅ 21/21 frames of the Aseprite 1.2.25 test files are pixel-identical (indexed, grayscale,
-  RGBA, linked cels, hidden layers, groups).
-- ✅ Sprite sheets and JSON data for the same files match Aseprite's `--sheet --data` output
-  (default, `json-hash` and `json-array` with tags, layers and slices): sheet pixels identical,
-  JSON identical apart from `meta.app/version/format`
-  ([details](docs/decisions/0003-sprite-sheets.md)).
-- ✅ All 19 sprites from Aseprite's own test suite load and render, including tilemaps.
-- ⏳ All 19 blend modes, opacity, z-index: implemented, waiting for expected output from a real
-  Aseprite run (`corpus/regen.sh`).
+| | |
+|---|---|
+| ✅ | All frames of Aseprite 1.2.25's own test files render pixel-identically (RGBA, grayscale, indexed, groups, hidden layers, linked cels). |
+| ✅ | Sprite sheets and JSON (`--sheet --data`, hash and array, tags, layers, slices) match Aseprite's output for the same files. |
+| ✅ | All 19 sprites from Aseprite's test suite load and render, including tilemaps. |
+| ⏳ | Blend modes, layer opacity, z-index, tile flips and `--export-tileset` are implemented but not yet compared with Aseprite. `corpus/regen.sh` produces the reference output with a real Aseprite; contributions welcome. |
 
-## Workspace
+Damaged or hostile files are rejected with an error instead of crashing; every test run fuzzes
+thousands of corrupted sprites ([details](docs/decisions/0004-robustness.md)).
+
+## Project layout
 
 | Crate | What it does |
 |---|---|
-| `hs-core` | Document model (`Sprite`, layers, frames, cels, tags, slices, tilesets), edits, palettes and color modes; reads and writes files via [`aseprite-io`](https://crates.io/crates/aseprite-io) |
-| `hs-draw` | Drawing: pixels, lines, rectangles, ellipses, bucket fill, outline, replace color, rotation |
-| `hs-mcp` | MCP server (`hsprite mcp`) |
+| `hs-core` | Document model, editing, palettes and color modes; reads and writes `.aseprite` |
+| `hs-render` | Deterministic compositor: 19 blend modes, opacity, groups, z-index, indexed color, tilemaps |
+| `hs-export` | PNG, GIF, APNG, sprite-sheet layout, Aseprite-format JSON, file-name templates |
+| `hs-draw` | Pixels, lines, rectangles, ellipses, bucket fill, outline, color replace |
+| `hs-cli` | The `hsprite` binary (also usable as a library) |
+| `hs-mcp` | MCP server |
 | `hs-script` | Lua 5.4 with a subset of Aseprite's scripting API |
-| `hs-wasm` | WebAssembly bindings (browser, Node) |
-| `hs-py` | Python bindings (`headless_sprite`, built with maturin) |
-| `hs-render` | Deterministic CPU compositor: 19 blend modes, opacity, groups, z-index, indexed color, tilemaps |
-| `hs-export` | PNG and GIF, sprite-sheet layout, Aseprite-format JSON, file-name templates; golden tests |
-| `hs-cli` | The `hsprite` binary |
-| `tools/corpus-gen` | Writes the generated golden-test inputs |
+| `hs-wasm`, `hs-py` | WebAssembly and Python bindings |
 
 ```sh
 cargo test --workspace
 ```
 
-## Clean room
+The website lives in [`demo/`](demo/) and is deployed to GitHub Pages on every push.
 
-This project is an independent implementation based only on the public file-format specification,
-public documentation, and black-box testing. It is not affiliated with or endorsed by Igara Studio
-or the Aseprite project. See [CLEANROOM.md](CLEANROOM.md).
+## Clean room and trademarks
+
+headless-sprite is an independent implementation written from Aseprite's public file-format
+specification, its public documentation and black-box testing, never its source code
+([CLEANROOM.md](CLEANROOM.md)). It is not affiliated with or endorsed by Igara Studio. Aseprite is
+a trademark of Igara Studio. If you make pixel art, [buy Aseprite](https://www.aseprite.org).
 
 ## License
 
-MIT OR Apache-2.0
+MIT or Apache-2.0, at your option.

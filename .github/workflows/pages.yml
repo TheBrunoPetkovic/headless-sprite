@@ -3,6 +3,7 @@ name: Demo site
 on:
   push:
     branches: [main]
+    paths: [demo/**, crates/**, Cargo.lock, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -30,9 +31,10 @@ jobs:
       - run: cargo build -p hs-wasm --target wasm32-unknown-unknown --release --locked
       - name: Assemble the site
         run: |
-          mkdir -p site/pkg site/samples
+          mkdir -p site/pkg site/samples site/play
           wasm-bindgen --target web --out-dir site/pkg target/wasm32-unknown-unknown/release/hs_wasm.wasm
-          cp demo/index.html site/
+          cp demo/index.html demo/social.png site/
+          cp demo/play/index.html site/play/
           cp demo/samples/*.aseprite demo/samples/*.lua site/samples/
       - uses: actions/upload-pages-artifact@v3
         with:
