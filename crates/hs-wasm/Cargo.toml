@@ -1,0 +1,22 @@
+[package]
+name = "hs-wasm"
+description = "WebAssembly build of headless-sprite: read, render and export .aseprite files in the browser or Node."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hs-core.workspace = true
+hs-render.workspace = true
+hs-export.workspace = true
+serde_json.workspace = true
+wasm-bindgen = "0.2"
+
+[lints]
+workspace = true

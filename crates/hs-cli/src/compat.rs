@@ -28,6 +28,7 @@ struct Pending {
     split_tags: bool,
     split_slices: bool,
     split_grid: bool,
+    export_tileset: bool,
     crop: Option<Rect>,
     slice: Option<String>,
     list_layers: bool,
@@ -44,6 +45,8 @@ struct Doc {
     split_tags: bool,
     split_slices: bool,
     split_grid: bool,
+    /// `--export-tileset`: the items are the tiles of the visible tilemap layers' tilesets.
+    export_tileset: bool,
     crop: Option<Rect>,
     slice: Option<String>,
     scale: f64,
@@ -83,7 +86,7 @@ struct State {
 }
 
 /// Options that exist in Aseprite but are not implemented yet, with their milestone.
-const LATER: &[(&str, &str)] = &[("--shell", "later"), ("--export-tileset", "M6")];
+const LATER: &[(&str, &str)] = &[("--shell", "later")];
 
 pub fn run(args: &[String]) -> CliResult {
     let mut st = State {
@@ -180,6 +183,7 @@ pub fn run(args: &[String]) -> CliResult {
             "--split-tags" => p.split_tags = true,
             "--split-slices" => p.split_slices = true,
             "--split-grid" => p.split_grid = true,
+            "--export-tileset" => p.export_tileset = true,
             "--tag" | "--frame-tag" => p.sel.tag = Some(value()?),
             "--frame-range" => p.sel.frame_range = Some(parse_range(&value()?)?),
             "--oneframe" => p.sel.one_frame = true,
@@ -332,6 +336,7 @@ fn open(st: &mut State, file: &str) -> CliResult {
         split_tags: p.split_tags,
         split_slices: p.split_slices,
         split_grid: p.split_grid,
+        export_tileset: p.export_tileset,
         crop: p.crop,
         slice: p.slice,
         scale: 1.0,
@@ -366,6 +371,9 @@ struct Splits {
 
 /// Renders the items of a document: one per frame, multiplied by the requested splits.
 fn doc_items(doc: &Doc, splits: Splits, ignore_empty: bool) -> CliResult<Vec<Item>> {
+    if doc.export_tileset {
+        return tileset_items(doc, ignore_empty);
+    }
     let sprite = &doc.sprite;
     let frames = doc.sel.frames(sprite)?;
     let base = doc.sel.render_options(sprite)?;
@@ -459,6 +467,62 @@ fn doc_items(doc: &Doc, splits: Splits, ignore_empty: bool) -> CliResult<Vec<Ite
                 group += 1;
             }
         }
+    }
+    Ok(items)
+}
+
+/// One item per tile of each tileset used by a rendered tilemap layer (each tileset once).
+// TODO(corpus): confirm tile order, whether the empty tile 0 is included, and naming against
+// Aseprite's --export-tileset output.
+fn tileset_items(doc: &Doc, ignore_empty: bool) -> CliResult<Vec<Item>> {
+    let sprite = &doc.sprite;
+    let opts = doc.sel.render_options(sprite)?;
+    let mut seen = Vec::new();
+    let mut items = Vec::new();
+    for (i, layer) in sprite.layers.iter().enumerate() {
+        let LayerKind::Tilemap { tileset } = layer.kind else {
+            continue;
+        };
+        if seen.contains(&tileset) || !layer_is_rendered(sprite, &opts, i) {
+            continue;
+        }
+        seen.push(tileset);
+        let Some(ts) = sprite.tilesets.get(tileset) else {
+            continue;
+        };
+        let group = seen.len() - 1;
+        for (t, tile) in ts.tiles.iter().enumerate() {
+            let mut img = RgbaImage::new(tile.width, tile.height);
+            for y in 0..tile.height {
+                for x in 0..tile.width {
+                    img.put(
+                        x,
+                        y,
+                        tile.rgba_at(x, y, &sprite.palette, Some(sprite.transparent_index)),
+                    );
+                }
+            }
+            if ignore_empty && img.is_empty() {
+                continue;
+            }
+            items.push(Item {
+                image: img.scale(doc.scale),
+                frame: t,
+                layer: Some(i),
+                tag: None,
+                slice: None,
+                cell: None,
+                duration: 100,
+                group,
+                index_in_group: t,
+            });
+        }
+    }
+    if items.is_empty() {
+        return Err(CliError::runtime(format!(
+            "{}: --export-tileset found no visible tilemap layers",
+            doc.path.display()
+        )));
     }
     Ok(items)
 }
@@ -809,6 +873,12 @@ fn save_images(st: &State, doc: &Doc, out: &Path, ext: &str) -> CliResult {
 
 /// Default JSON frame name: `{title}[ ({layer})][ #{tag}][ ({slice})][ {frame}].{extension}`.
 fn default_frame_name(doc: &Doc, it: &Item, splits: Splits, many_frames: bool) -> String {
+    if doc.export_tileset {
+        return expand_template(
+            "{title} ({layer}) {frame}.{extension}",
+            &context(doc, it, None),
+        );
+    }
     let mut fmt = String::from("{title}");
     if splits.layers {
         fmt.push_str(" ({layer})");

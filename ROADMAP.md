@@ -110,10 +110,10 @@ This Week in Rust, Show HN.
 
 ## M6 — Tilemapovi, WASM, Python → **v1.0** (tjedni 11–13)
 
-- [ ] Tilemap slojevi i tilesetovi do kraja (flipovi, `--export-tileset`)
-- [ ] `hs-wasm` + npm paket (bez Lua); web demo stranica
-- [ ] `hs-py` (PyO3 + maturin) wheel
-- [ ] Dokumentacija (mdBook), stabilni API crateova, semver
+- [x] Tilemap slojevi i tilesetovi (flipovi u renderu, `--export-tileset`) — potvrda protiv Asepritea čeka `regen.sh`
+- [x] `hs-wasm` (wasm-bindgen; CI gradi za wasm32) — [ ] npm objava i web demo stranica
+- [x] `hs-py` (PyO3 + maturin, abi3 wheel; CI gradi i testira na Linux/macOS/Windows)
+- [x] Dokumentacija (mdBook u `book/`) — [ ] stabilni API crateova, semver, objava na crates.io/PyPI/npm
 
 **Izlaz:** korpus v1 (~50 datoteka) 100 % zelen na svim targetima.
 **Release v1.0.**

@@ -1,4 +1,6 @@
 /target
+/crates/hs-py/target/
+/book/book/
 **/*.rs.bk
 .DS_Store
 /corpus/actual/

@@ -175,3 +175,36 @@ fn sheet_layout_options_match_aseprite() {
         eprintln!("skipped: no corpus/generated/expected/layout (run corpus/regen.sh)");
     }
 }
+
+/// Third-party sprites (tilemaps, color modes); skipped until `corpus/regen.sh` has been run.
+#[test]
+fn third_party_sprites_match_aseprite() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/generated");
+    let pre = ["--list-layers", "--list-tags", "--list-slices"];
+    let n = check_dir(
+        &root,
+        "../third-party/aseprite-sprites",
+        "expected/sprites",
+        &pre,
+        &["--format", "json-array"],
+    );
+    if n == 0 {
+        eprintln!("skipped: no corpus/generated/expected/sprites (run corpus/regen.sh)");
+    }
+}
+
+/// `--export-tileset`; skipped until `corpus/regen.sh` has been run.
+#[test]
+fn export_tileset_matches_aseprite() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/generated");
+    let n = check_dir(
+        &root,
+        "../third-party/aseprite-sprites",
+        "expected/tileset",
+        &["--export-tileset"],
+        &["--format", "json-array"],
+    );
+    if n == 0 {
+        eprintln!("skipped: no corpus/generated/expected/tileset (run corpus/regen.sh)");
+    }
+}

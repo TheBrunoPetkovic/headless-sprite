@@ -22,7 +22,7 @@ fi
 
 out=generated/expected
 rm -rf "$out"
-mkdir -p "$out/basic" "$out/all-layers" "$out/layout"
+mkdir -p "$out/basic" "$out/all-layers" "$out/layout" "$out/sprites" "$out/tileset"
 
 "$ASEPRITE" --version > "$out/ASEPRITE_VERSION"
 
@@ -42,6 +42,22 @@ for name in z-index.aseprite layer-opacity.aseprite blend-normal.aseprite; do
     --sheet "$out/layout/$name.png" --data "$out/layout/$name.json" --format json-array \
     --sheet-type rows --sheet-columns 2 --shape-padding 1 --border-padding 2 --inner-padding 1 \
     --trim
+done
+
+# Third-party sprites from Aseprite's test suite (tilemaps, color modes, user data, …).
+# Compared in crates/hs-cli/tests/golden_sheet.rs.
+for src in third-party/aseprite-sprites/*.aseprite; do
+  name="$(basename "$src")"
+  echo "aseprite -b $name (sprites)"
+  "$ASEPRITE" -b --list-layers --list-tags --list-slices "$src" --sheet "$out/sprites/$name.png" \
+    --data "$out/sprites/$name.json" --format json-array
+done
+
+# --export-tileset on the sprites that have tilemap layers.
+for name in 2x2tilemap2x2tile.aseprite 2x3tilemap-indexed.aseprite 3x2tilemap-grayscale.aseprite; do
+  echo "aseprite -b --export-tileset $name"
+  "$ASEPRITE" -b --export-tileset "third-party/aseprite-sprites/$name" \
+    --sheet "$out/tileset/$name.png" --data "$out/tileset/$name.json" --format json-array
 done
 
 echo "Done. Expected outputs are in corpus/$out (made with $(cat "$out/ASEPRITE_VERSION"))."

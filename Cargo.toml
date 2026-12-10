@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "tools/*"]
+# Built with maturin (it needs a Python toolchain); see crates/hs-py/README.md.
+exclude = ["crates/hs-py"]
 
 [workspace.package]
 version = "0.0.1"
@@ -17,6 +19,7 @@ hs-export = { path = "crates/hs-export", version = "0.0.1" }
 hs-draw = { path = "crates/hs-draw", version = "0.0.1" }
 hs-mcp = { path = "crates/hs-mcp", version = "0.0.1" }
 hs-script = { path = "crates/hs-script", version = "0.0.1" }
+hs-cli = { path = "crates/hs-cli", version = "0.0.1" }
 aseprite-io = "0.2"
 png = "0.18"
 gif = "0.14"

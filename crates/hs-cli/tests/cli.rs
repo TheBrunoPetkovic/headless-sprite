@@ -752,3 +752,39 @@ fn lua_script_errors_fail_the_run() {
     assert!(!ok);
     assert!(err.contains("bad.lua:2"), "{err}");
 }
+
+#[test]
+fn export_tileset_sheet_and_files() {
+    let dir = tmp("tileset");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/third-party/aseprite-sprites/2x2tilemap2x2tile.aseprite");
+    let sheet = dir.join("tiles.png");
+    let data = dir.join("tiles.json");
+    let (ok, _, err) = hsprite(&[
+        "-b",
+        "--export-tileset",
+        s(&src),
+        "--sheet",
+        s(&sheet),
+        "--data",
+        s(&data),
+        "--format",
+        "json-array",
+    ]);
+    assert!(ok, "{err}");
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&data).unwrap()).unwrap();
+    let names: Vec<&str> = v["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["filename"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), 5);
+    assert_eq!(names[1], "2x2tilemap2x2tile (Tilemap 1) 1.aseprite");
+    assert_eq!(v["meta"]["size"]["w"], 10);
+    // A file without tilemaps is an error.
+    let plain = fixture(&dir);
+    let (ok, _, err) = hsprite(&["-b", "--export-tileset", s(&plain), "--sheet", s(&sheet)]);
+    assert!(!ok);
+    assert!(err.contains("tilemap"), "{err}");
+}

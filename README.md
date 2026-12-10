@@ -5,8 +5,8 @@ exports them — as a single small Rust binary (`hsprite`), with no Aseprite ins
 An MCP server for AI agents and a Lua scripting subset are on the roadmap.
 
 > **Status: early development.** Reading, rendering, PNG/GIF/APNG export, sprite sheets with
-> Aseprite-compatible JSON, writing `.aseprite`, palettes, color-mode conversion, an MCP server and
-> Lua scripts (Aseprite API subset) work.
+> Aseprite-compatible JSON, writing `.aseprite`, palettes, color-mode conversion, an MCP server,
+> Lua scripts (Aseprite API subset), Python and WebAssembly bindings work. Not released yet.
 > See [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md).
 
 ## Why
@@ -45,7 +45,7 @@ Implemented `aseprite -b` options: `--save-as` (PNG, GIF, APNG, `.aseprite`), `-
 `--split-slices`, `--crop`, `--slice`, `--scale`, `--layer`, `--ignore-layer`, `--all-layers`,
 `--tag`, `--frame-range`, `--oneframe`, `--filename-format`, `--tagname-format`,
 `--split-grid`, `--trim-by-grid`, `--palette`, `--color-mode`, `--dithering-algorithm`,
-`--dithering-matrix`, `--script`, `--script-param`, `--list-layers`,
+`--dithering-matrix`, `--script`, `--script-param`, `--export-tileset`, `--list-layers`,
 `--list-layer-hierarchy`, `--list-tags`, `--list-slices`. Options that are not implemented yet
 fail with a clear message that names the milestone (`hsprite --help` lists everything).
 
@@ -74,6 +74,22 @@ hsprite -b hero.aseprite --script-param scale=2 --script tools/outline.lua --sav
 Existing tools that call Aseprite (for example MCP servers that generate Lua) can point
 `ASEPRITE_PATH` at `hsprite`. See [docs/lua.md](docs/lua.md) for what is supported.
 
+## Python and WebAssembly
+
+```python
+import headless_sprite as hs          # crates/hs-py (maturin wheel)
+s = hs.Sprite.open("hero.aseprite")
+open("hero.png", "wb").write(s.render_png(0, scale=4))
+```
+
+```js
+import init, { Sprite } from "./pkg/hs_wasm.js";   // crates/hs-wasm (wasm-pack)
+const sprite = new Sprite(bytes);
+const png = sprite.renderPng(0, 4);
+```
+
+Documentation for everything is collected in an [mdBook](book/) (`mdbook serve book`).
+
 ## Compatibility
 
 Rendering is checked against output from real Aseprite (see [corpus/README.md](corpus/README.md)):
@@ -96,6 +112,8 @@ Rendering is checked against output from real Aseprite (see [corpus/README.md](c
 | `hs-draw` | Drawing: pixels, lines, rectangles, ellipses, bucket fill, outline, replace color, rotation |
 | `hs-mcp` | MCP server (`hsprite mcp`) |
 | `hs-script` | Lua 5.4 with a subset of Aseprite's scripting API |
+| `hs-wasm` | WebAssembly bindings (browser, Node) |
+| `hs-py` | Python bindings (`headless_sprite`, built with maturin) |
 | `hs-render` | Deterministic CPU compositor: 19 blend modes, opacity, groups, z-index, indexed color, tilemaps |
 | `hs-export` | PNG and GIF, sprite-sheet layout, Aseprite-format JSON, file-name templates; golden tests |
 | `hs-cli` | The `hsprite` binary |

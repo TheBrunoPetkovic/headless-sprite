@@ -1,0 +1,8 @@
+[book]
+title = "headless-sprite"
+authors = ["The headless-sprite contributors"]
+language = "en"
+src = "src"
+
+[output.html]
+git-repository-url = "https://github.com/TheBrunoPetkovic/headless-sprite"
