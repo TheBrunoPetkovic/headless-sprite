@@ -17,6 +17,8 @@ pub enum LayerKind {
 /// One layer. Layers are stored flat, in file order (bottom-most first); `parent` gives the tree.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
+    /// Stable identity within the sprite (survives reordering; not stored in files).
+    pub id: u32,
     pub name: String,
     pub kind: LayerKind,
     pub parent: Option<usize>,
@@ -36,6 +38,7 @@ pub struct Layer {
 impl Layer {
     pub fn new(name: impl Into<String>, kind: LayerKind) -> Self {
         Self {
+            id: 0,
             name: name.into(),
             kind,
             parent: None,
@@ -194,6 +197,11 @@ impl Sprite {
             layer_opacity_valid: true,
             group_blend_valid: true,
         }
+    }
+
+    /// Index of the layer with this [`Layer::id`].
+    pub fn layer_by_id(&self, id: u32) -> Option<usize> {
+        self.layers.iter().position(|l| l.id == id)
     }
 
     /// The cel of `layer` at `frame`, if any.

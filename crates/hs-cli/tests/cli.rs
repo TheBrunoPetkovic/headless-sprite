@@ -693,3 +693,62 @@ fn unchanged_save_keeps_bytes_and_bad_palette_fails() {
     assert!(!ok);
     assert!(err.contains("palette"), "{err}");
 }
+
+#[test]
+fn lua_script_edits_the_open_sprite_and_exports() {
+    let dir = tmp("lua");
+    let src = fixture(&dir);
+    let script = dir.join("s.lua");
+    std::fs::write(
+        &script,
+        r#"
+local spr = app.activeSprite
+print("size", spr.width, spr.height, app.params.color)
+app.useTool{ tool="pencil", color=Color(0, 255, 0), points={Point(0, 0)}, layer=spr.layers[1], frame=1 }
+app.command.ExportSpriteSheet{ ui=false, type=SpriteSheetType.HORIZONTAL,
+  textureFilename=app.params.dir .. "/sheet.png", dataFilename=app.params.dir .. "/sheet.json",
+  dataFormat=SpriteSheetDataFormat.JSON_ARRAY }
+local s2 = Sprite(3, 3)
+app.useTool{ tool="line", color=Color(255, 0, 0), points={Point(0, 0), Point(2, 2)} }
+s2:saveAs(app.params.dir .. "/diag.png")
+app.activeSprite = spr
+"#,
+    )
+    .unwrap();
+    let out = dir.join("after.png");
+    let (ok, stdout, err) = hsprite(&[
+        "-b",
+        s(&src),
+        "--script-param",
+        "color=green",
+        "--script-param",
+        &format!("dir={}", s(&dir)),
+        "--script",
+        s(&script),
+        "--save-as",
+        s(&out),
+    ]);
+    assert!(ok, "{err}");
+    assert!(stdout.starts_with("size\t4\t4\tgreen"), "{stdout}");
+    // --save-as after the script sees its change.
+    assert_eq!(pixel(&dir.join("after1.png"), 0, 0), [0, 255, 0, 255]);
+    assert_eq!(pixel(&dir.join("after2.png"), 0, 0), RED);
+    // The script's sheet went through the CLI exporter.
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("sheet.json")).unwrap()).unwrap();
+    assert!(json["frames"].is_array());
+    assert_eq!(json["meta"]["frameTags"][0]["name"], "walk");
+    assert_eq!(pixel(&dir.join("sheet.png"), 0, 0), [0, 255, 0, 255]);
+    assert_eq!(pixel(&dir.join("diag.png"), 2, 2), RED);
+    assert_eq!(pixel(&dir.join("diag.png"), 2, 0), [0, 0, 0, 0]);
+}
+
+#[test]
+fn lua_script_errors_fail_the_run() {
+    let dir = tmp("luaerr");
+    let script = dir.join("bad.lua");
+    std::fs::write(&script, "local x = nil\nx.y = 1\n").unwrap();
+    let (ok, _, err) = hsprite(&["-b", "--script", s(&script)]);
+    assert!(!ok);
+    assert!(err.contains("bad.lua:2"), "{err}");
+}

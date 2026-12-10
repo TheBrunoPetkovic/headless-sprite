@@ -5,7 +5,8 @@ exports them — as a single small Rust binary (`hsprite`), with no Aseprite ins
 An MCP server for AI agents and a Lua scripting subset are on the roadmap.
 
 > **Status: early development.** Reading, rendering, PNG/GIF/APNG export, sprite sheets with
-> Aseprite-compatible JSON, writing `.aseprite`, palettes, color-mode conversion and an MCP server work.
+> Aseprite-compatible JSON, writing `.aseprite`, palettes, color-mode conversion, an MCP server and
+> Lua scripts (Aseprite API subset) work.
 > See [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md).
 
 ## Why
@@ -44,7 +45,7 @@ Implemented `aseprite -b` options: `--save-as` (PNG, GIF, APNG, `.aseprite`), `-
 `--split-slices`, `--crop`, `--slice`, `--scale`, `--layer`, `--ignore-layer`, `--all-layers`,
 `--tag`, `--frame-range`, `--oneframe`, `--filename-format`, `--tagname-format`,
 `--split-grid`, `--trim-by-grid`, `--palette`, `--color-mode`, `--dithering-algorithm`,
-`--dithering-matrix`, `--list-layers`,
+`--dithering-matrix`, `--script`, `--script-param`, `--list-layers`,
 `--list-layer-hierarchy`, `--list-tags`, `--list-slices`. Options that are not implemented yet
 fail with a clear message that names the milestone (`hsprite --help` lists everything).
 
@@ -59,6 +60,19 @@ the result (`render_preview` returns an image), lint, diff and export sheets/GIF
 See [docs/mcp.md](docs/mcp.md).
 
 ![A slime drawn and animated through the MCP tools](docs/demo/slime.gif)
+
+## Lua scripts
+
+Scripts written for `aseprite -b --script` run without Aseprite, as long as they stay within the
+headless part of the API (`app`, `Sprite`, `Layer`, `Cel`, `Image`, `app.useTool`, a subset of
+`app.command`, `json`, …):
+
+```sh
+hsprite -b hero.aseprite --script-param scale=2 --script tools/outline.lua --save-as out.png
+```
+
+Existing tools that call Aseprite (for example MCP servers that generate Lua) can point
+`ASEPRITE_PATH` at `hsprite`. See [docs/lua.md](docs/lua.md) for what is supported.
 
 ## Compatibility
 
@@ -81,6 +95,7 @@ Rendering is checked against output from real Aseprite (see [corpus/README.md](c
 | `hs-core` | Document model (`Sprite`, layers, frames, cels, tags, slices, tilesets), edits, palettes and color modes; reads and writes files via [`aseprite-io`](https://crates.io/crates/aseprite-io) |
 | `hs-draw` | Drawing: pixels, lines, rectangles, ellipses, bucket fill, outline, replace color, rotation |
 | `hs-mcp` | MCP server (`hsprite mcp`) |
+| `hs-script` | Lua 5.4 with a subset of Aseprite's scripting API |
 | `hs-render` | Deterministic CPU compositor: 19 blend modes, opacity, groups, z-index, indexed color, tilemaps |
 | `hs-export` | PNG and GIF, sprite-sheet layout, Aseprite-format JSON, file-name templates; golden tests |
 | `hs-cli` | The `hsprite` binary |

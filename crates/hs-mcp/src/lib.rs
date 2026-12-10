@@ -8,16 +8,16 @@ mod engine;
 mod server;
 
 pub use engine::*;
-pub use server::SpriteServer;
+pub use server::{ServeOptions, SpriteServer};
 
 /// Serves MCP over stdin/stdout until the client disconnects.
-pub fn serve_stdio() -> std::io::Result<()> {
+pub fn serve_stdio(opts: ServeOptions) -> std::io::Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
     rt.block_on(async {
         use rmcp::ServiceExt;
-        let service = SpriteServer::new()
+        let service = SpriteServer::with_options(opts)
             .serve(rmcp::transport::stdio())
             .await
             .map_err(std::io::Error::other)?;

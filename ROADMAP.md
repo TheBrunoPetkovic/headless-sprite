@@ -95,13 +95,15 @@ This Week in Rust, Show HN.
 
 ## M5 — Lua kompatibilnost → **v0.3** (tjedni 8–11)
 
-- [ ] Prikupiti Lua skripte koje generiraju postojeći Aseprite MCP serveri → lista API-ja po učestalosti
-- [ ] `mlua` (lua54, vendored); `app`, `app.sprite`, `app.open`, `Sprite()`, `Layer`, `Cel`, `Image`,
+- [x] Prikupiti Lua skripte koje generiraju postojeći Aseprite MCP serveri → lista API-ja po učestalosti
+      (4 servera; najčešće: `app.activeSprite`, `saveAs`, `app.transaction`, `Point`, `Color`, `cel.image`, `newCel`, `useTool`)
+- [x] `mlua` (lua54, vendored); `app`, `app.sprite`, `app.open`, `Sprite()`, `Layer`, `Cel`, `Image`,
       `Frame`, `Tag`, `Palette`, `Color`, `Point`, `Rectangle`, `Size`, `Selection`, `app.command` (podskup),
       `app.useTool` (pencil, line, rectangle, ellipse, paint_bucket), `app.transaction`, `json`
-- [ ] `--script`, `--script-param` (`app.params`)
-- [ ] Compat matrica generirana iz testova
-- [ ] Test: 2+ postojeća MCP servera s `ASEPRITE_PATH=hsprite` prolaze svoje primjere
+- [x] `--script`, `--script-param` (`app.params`); MCP `run_lua` iza `hsprite mcp --allow-scripts`
+- [x] Compat matrica u `docs/lua.md`, provjerava je test (`api_doc.rs`)
+- [x] Test: tokovi u stilu postojećih MCP servera (`--batch file --script`, korak po korak) — `lua_compat.rs`
+- [ ] Pokrenuti test-suiteove postojećih MCP servera s `ASEPRITE_PATH=hsprite` (treba odobrenje za pokretanje tuđeg koda)
 
 **Izlaz:** compat matrica u README, postojeći serveri rade nepromijenjeni.
 **Release v0.3** — "Drop-in replacement for aseprite -b".

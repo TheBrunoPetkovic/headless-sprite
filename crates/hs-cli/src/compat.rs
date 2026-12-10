@@ -53,6 +53,7 @@ struct Doc {
 
 #[derive(Default)]
 struct Global {
+    script_params: std::collections::BTreeMap<String, String>,
     dither_algorithm: Option<String>,
     dither_matrix: Option<String>,
     ignore_empty: bool,
@@ -82,12 +83,7 @@ struct State {
 }
 
 /// Options that exist in Aseprite but are not implemented yet, with their milestone.
-const LATER: &[(&str, &str)] = &[
-    ("--script", "M5"),
-    ("--script-param", "M5"),
-    ("--shell", "later"),
-    ("--export-tileset", "M6"),
-];
+const LATER: &[(&str, &str)] = &[("--shell", "later"), ("--export-tileset", "M6")];
 
 pub fn run(args: &[String]) -> CliResult {
     let mut st = State {
@@ -136,6 +132,15 @@ pub fn run(args: &[String]) -> CliResult {
                 for d in &mut st.docs {
                     d.scale *= f;
                 }
+            }
+            "--script-param" => {
+                let v = value()?;
+                let (k, val) = v.split_once('=').unwrap_or((v.as_str(), ""));
+                g.script_params.insert(k.to_string(), val.to_string());
+            }
+            "--script" => {
+                let file = value()?;
+                run_script(&mut st, Path::new(&file))?;
             }
             "--palette" => {
                 let file = value()?;
@@ -499,6 +504,45 @@ fn union_bounds(items: &[Item]) -> Option<Rect> {
         w: x1 - x0,
         h: y1 - y0,
     })
+}
+
+/// Runs a Lua script with the opened sprites (the last one is `app.activeSprite`).
+fn run_script(st: &mut State, file: &Path) -> CliResult {
+    for d in &mut st.docs {
+        if d.scale != 1.0 {
+            d.sprite.scale(d.scale)?;
+            d.scale = 1.0;
+            d.modified = true;
+        }
+    }
+    let sprites = st
+        .docs
+        .iter()
+        .map(|d| hs_script::OpenSprite {
+            sprite: d.sprite.clone(),
+            filename: d.path.to_string_lossy().into_owned(),
+        })
+        .collect();
+    let opts = hs_script::ScriptOptions {
+        params: st.g.script_params.clone(),
+        cli: Some(std::rc::Rc::new(|args: &[String]| {
+            run(args).map_err(|e| e.message)
+        })),
+        out: Box::new(|s| {
+            use std::io::Write;
+            let mut out = std::io::stdout().lock();
+            let _ = out.write_all(s.as_bytes());
+            let _ = out.flush();
+        }),
+    };
+    let result = hs_script::run_file(file, opts, sprites).map_err(CliError::runtime)?;
+    for (d, s) in st.docs.iter_mut().zip(result) {
+        if d.sprite != s.sprite {
+            d.sprite = s.sprite;
+            d.modified = true;
+        }
+    }
+    Ok(())
 }
 
 /// PNG in the sprite's own format: indexed for indexed sprites, RGBA otherwise.

@@ -60,7 +60,8 @@ USAGE:
     hsprite render <file> -o <out.png> [--frame N | --all-frames] [--scale F]
                    [--layer NAME]... [--ignore-layer NAME]... [--all-layers]
     hsprite sheet <files>... -o <sheet.png> [--data <json>] [...]   (see `hsprite sheet --help`)
-    hsprite mcp                              MCP server on stdin/stdout (for AI agents)
+    hsprite mcp [--allow-scripts]            MCP server on stdin/stdout (for AI agents);
+                                             --allow-scripts adds the run_lua tool
     hsprite [-b] [OPTIONS] [FILES]...        (aseprite -b compatible)
 
 ASEPRITE-COMPATIBLE OPTIONS (implemented so far):
@@ -102,7 +103,10 @@ ASEPRITE-COMPATIBLE OPTIONS (implemented so far):
     --version                   Print version
     -h, -?, --help              Print this help
 
-Scripts (--script) arrive in a later milestone.
+Scripts:
+    --script-param <key=value>  Value for app.params in the next script
+    --script <file.lua>         Run a Lua script (Aseprite API subset, see docs/lua.md);
+                                sprites opened before it are app.sprites, the last is active
 ";
 
 fn main() -> ExitCode {
@@ -115,7 +119,20 @@ fn main() -> ExitCode {
         Some("info") => info::run(&args[1..]),
         Some("render") => render_cmd::run(&args[1..]),
         Some("sheet") => sheet_cmd::run(&args[1..]),
-        Some("mcp") => hs_mcp::serve_stdio().map_err(|e| CliError::runtime(e.to_string())),
+        Some("mcp") => {
+            let allow_scripts = args[1..].iter().any(|a| a == "--allow-scripts");
+            if let Some(bad) = args[1..].iter().find(|a| *a != "--allow-scripts") {
+                Err(CliError::usage(format!("unknown mcp option '{bad}'")))
+            } else {
+                hs_mcp::serve_stdio(hs_mcp::ServeOptions {
+                    allow_scripts,
+                    cli: Some(std::sync::Arc::new(|a: &[String]| {
+                        compat::run(a).map_err(|e| e.message)
+                    })),
+                })
+                .map_err(|e| CliError::runtime(e.to_string()))
+            }
+        }
         Some("help") => {
             print!("{HELP}");
             Ok(())

@@ -16,6 +16,15 @@ export (PNG, GIF, APNG, sprite sheet + JSON). Frames and layer indices are 0-bas
 also be named by name or path (group/layer). Colors are #rrggbb, #rrggbbaa, transparent, or @N \
 for palette index N.";
 
+/// Server settings.
+#[derive(Clone, Default)]
+pub struct ServeOptions {
+    /// Expose `run_lua` (scripts can read and write files on this machine).
+    pub allow_scripts: bool,
+    /// The CLI, for exports from scripts.
+    pub cli: Option<CliRunner>,
+}
+
 /// The MCP server. Cloning shares the open documents.
 #[derive(Clone)]
 pub struct SpriteServer {
@@ -40,9 +49,19 @@ fn reply(r: EngineResult) -> CallToolResult {
 
 impl SpriteServer {
     pub fn new() -> Self {
+        Self::with_options(ServeOptions::default())
+    }
+
+    pub fn with_options(opts: ServeOptions) -> Self {
+        let mut engine = Engine::new();
+        engine.cli = opts.cli;
+        let mut tool_router = Self::tool_router();
+        if !opts.allow_scripts {
+            tool_router.remove_route("run_lua");
+        }
         Self {
-            engine: Arc::new(Mutex::new(Engine::new())),
-            tool_router: Self::tool_router(),
+            engine: Arc::new(Mutex::new(engine)),
+            tool_router,
         }
     }
 
@@ -205,6 +224,16 @@ impl SpriteServer {
     )]
     fn diff(&self, Parameters(p): Parameters<DiffParams>) -> CallToolResult {
         self.run(|e| e.diff(p))
+    }
+
+    #[tool(
+        description = "Run a Lua script that uses Aseprite's scripting API (app, Sprite, Layer, \
+        Cel, Image, app.useTool, app.command subset, json) on a sprite; its changes are kept \
+        and printed output is returned. Only available when the server was started with \
+        --allow-scripts."
+    )]
+    fn run_lua(&self, Parameters(p): Parameters<RunLuaParams>) -> CallToolResult {
+        self.run(|e| e.run_lua(p))
     }
 }
 

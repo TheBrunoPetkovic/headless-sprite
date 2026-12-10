@@ -1,0 +1,20 @@
+[package]
+name = "hs-script"
+description = "Lua 5.4 scripting for headless-sprite with a subset of Aseprite's Lua API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+hs-core.workspace = true
+hs-render.workspace = true
+hs-export.workspace = true
+hs-draw.workspace = true
+serde_json.workspace = true
+mlua = { version = "0.12", features = ["lua54", "vendored", "serialize"] }
+
+[lints]
+workspace = true

@@ -85,6 +85,7 @@ impl Sprite {
         self.remap_layers(|i| Some(if i >= at { i + 1 } else { i }));
         let mut layer = Layer::new(name, kind);
         layer.parent = parent;
+        layer.id = self.layers.iter().map(|l| l.id).max().unwrap_or(0) + 1;
         self.layers.insert(at, layer);
         Ok(at)
     }
@@ -144,6 +145,45 @@ impl Sprite {
             })
         });
         Ok(true)
+    }
+
+    /// Moves a layer (with its children) to the top of `parent`'s children (`None` = top
+    /// level). Returns the layer's new index.
+    pub fn set_layer_parent(&mut self, index: usize, parent: Option<usize>) -> Result<usize> {
+        if index >= self.layers.len() {
+            return Err(CoreError::Unsupported(format!("no layer {index}")));
+        }
+        if let Some(p) = parent {
+            if self.layers.get(p).is_none_or(|l| !l.is_group()) {
+                return Err(CoreError::Unsupported(format!("layer {p} is not a group")));
+            }
+            if self.is_ancestor_or_self(index, p) {
+                return Err(CoreError::Unsupported(
+                    "a layer cannot be moved into itself".into(),
+                ));
+            }
+        }
+        let end = self.end_of_children(Some(index)).max(index + 1);
+        let len = end - index;
+        let id = self.layers[index].id;
+        // Target position in the list without the block.
+        let target = self.end_of_children(parent);
+        let target = if target > index { target - len } else { target };
+        let old_parent = self.layers[index].parent;
+        let mut order: Vec<usize> = (0..self.layers.len())
+            .filter(|i| !(index..end).contains(i))
+            .collect();
+        let block: Vec<usize> = (index..end).collect();
+        order.splice(target..target, block);
+        let mut new_pos = vec![0; order.len()];
+        for (new, &old) in order.iter().enumerate() {
+            new_pos[old] = new;
+        }
+        self.remap_layers(|i| Some(new_pos[i]));
+        let ni = self.layer_by_id(id).expect("moved layer");
+        self.layers[ni].parent = parent.map(|p| new_pos[p]);
+        let _ = old_parent;
+        Ok(ni)
     }
 
     /// Inserts a frame at `at` (clamped to the end). With `copy_from`, the new frame gets
@@ -339,6 +379,75 @@ impl Sprite {
         }
     }
 
+    /// Frames whose cels on `layer` share content with the cel at `frame` (the source and
+    /// every cel linked to it), source first.
+    pub fn linked_group(&self, layer: usize, frame: usize) -> Vec<usize> {
+        let source = self
+            .cel(layer, frame)
+            .and_then(|c| c.linked_from)
+            .unwrap_or(frame);
+        let mut group = vec![source];
+        group.extend(
+            self.cels
+                .iter()
+                .filter(|((l, f), c)| *l == layer && *f != source && c.linked_from == Some(source))
+                .map(|((_, f), _)| *f),
+        );
+        group
+    }
+
+    /// Copies the source cel's content and position to every cel linked to it.
+    fn sync_links(&mut self, layer: usize, source: usize) {
+        let Some(src) = self.cels.get(&(layer, source)).cloned() else {
+            return;
+        };
+        for ((l, _), c) in self.cels.iter_mut() {
+            if *l == layer && c.linked_from == Some(source) {
+                c.content = src.content.clone();
+                c.x = src.x;
+                c.y = src.y;
+            }
+        }
+    }
+
+    /// Runs `f` on a canvas-sized image of the cel at (`layer`, `frame`), creating the cel if
+    /// needed. Linked cels stay linked and see the change.
+    pub fn edit_canvas<R>(
+        &mut self,
+        layer: usize,
+        frame: usize,
+        f: impl FnOnce(&mut Image) -> R,
+    ) -> Result<R> {
+        self.check_image_layer(layer)?;
+        let source = self.linked_group(layer, frame)[0];
+        let linked_from = self.cel(layer, source).and_then(|c| c.linked_from);
+        let r = f(self.canvas_cel_mut(layer, source)?);
+        if let Some(c) = self.cels.get_mut(&(layer, source)) {
+            c.linked_from = linked_from;
+        }
+        self.sync_links(layer, source);
+        Ok(r)
+    }
+
+    /// Runs `f` on the cel's own image (cel coordinates). Linked cels see the change.
+    pub fn edit_cel_image<R>(
+        &mut self,
+        layer: usize,
+        frame: usize,
+        f: impl FnOnce(&mut Image) -> R,
+    ) -> Result<R> {
+        let source = self.linked_group(layer, frame)[0];
+        let cel = self.cels.get_mut(&(layer, source)).ok_or_else(|| {
+            CoreError::Unsupported(format!("no cel in layer {layer}, frame {frame}"))
+        })?;
+        let CelContent::Image(img) = &mut cel.content else {
+            return Err(CoreError::Unsupported("tilemap cels have no image".into()));
+        };
+        let r = f(Arc::make_mut(img));
+        self.sync_links(layer, source);
+        Ok(r)
+    }
+
     /// Shrinks every image cel to the bounds of its visible pixels and drops empty cels,
     /// as Aseprite stores them.
     pub fn trim_cels(&mut self) {
@@ -452,25 +561,34 @@ impl Sprite {
 
     /// Nearest-neighbour resize of everything (canvas, cels, tiles, slices) by `factor`.
     pub fn scale(&mut self, factor: f64) -> Result<()> {
-        if !(factor > 0.0 && factor.is_finite()) {
-            return Err(CoreError::Unsupported(format!("invalid scale {factor}")));
+        self.scale_xy(factor, factor)
+    }
+
+    /// Resizes everything with separate horizontal and vertical factors (nearest neighbour).
+    pub fn scale_xy(&mut self, fx: f64, fy: f64) -> Result<()> {
+        for factor in [fx, fy] {
+            if !(factor > 0.0 && factor.is_finite()) {
+                return Err(CoreError::Unsupported(format!("invalid scale {factor}")));
+            }
         }
-        if factor == 1.0 {
+        if fx == 1.0 && fy == 1.0 {
             return Ok(());
         }
-        let sc = |v: i32| (v as f64 * factor).round() as i32;
-        let su = |v: u32| ((v as f64 * factor).round() as u32).max(1);
-        self.width = su(self.width);
-        self.height = su(self.height);
+        let scx = |v: i32| (v as f64 * fx).round() as i32;
+        let scy = |v: i32| (v as f64 * fy).round() as i32;
+        let sux = |v: u32| ((v as f64 * fx).round() as u32).max(1);
+        let suy = |v: u32| ((v as f64 * fy).round() as u32).max(1);
+        self.width = sux(self.width);
+        self.height = suy(self.height);
         for c in self.cels.values_mut() {
-            c.x = sc(c.x);
-            c.y = sc(c.y);
+            c.x = scx(c.x);
+            c.y = scy(c.y);
             if let CelContent::Image(img) = &mut c.content {
-                *img = Arc::new(scale_image(img, su(img.width), su(img.height)));
+                *img = Arc::new(scale_image(img, sux(img.width), suy(img.height)));
             }
         }
         for t in &mut self.tilesets {
-            let (w, h) = (su(t.tile_width), su(t.tile_height));
+            let (w, h) = (sux(t.tile_width), suy(t.tile_height));
             for tile in &mut t.tiles {
                 *tile = Arc::new(scale_image(tile, w, h));
             }
@@ -479,12 +597,14 @@ impl Sprite {
         }
         for s in &mut self.slices {
             for k in &mut s.keys {
-                k.x = sc(k.x);
-                k.y = sc(k.y);
-                k.width = su(k.width);
-                k.height = su(k.height);
-                k.center = k.center.map(|(x, y, w, h)| (sc(x), sc(y), su(w), su(h)));
-                k.pivot = k.pivot.map(|(x, y)| (sc(x), sc(y)));
+                k.x = scx(k.x);
+                k.y = scy(k.y);
+                k.width = sux(k.width);
+                k.height = suy(k.height);
+                k.center = k
+                    .center
+                    .map(|(x, y, w, h)| (scx(x), scy(y), sux(w), suy(h)));
+                k.pivot = k.pivot.map(|(x, y)| (scx(x), scy(y)));
             }
         }
         // Linked cels share images; rescaling each copy is fine because links are rebuilt
@@ -504,6 +624,30 @@ impl Sprite {
                 }
                 *img = Arc::new(flip_image(img, horizontal));
             }
+        }
+    }
+
+    /// Rotates the canvas and every image cel clockwise by `quarter_turns` × 90°.
+    /// Tilemap cels and slices are left as they are.
+    pub fn rotate(&mut self, quarter_turns: u32) {
+        let q = quarter_turns % 4;
+        if q == 0 {
+            return;
+        }
+        let (w, h) = (self.width as i32, self.height as i32);
+        for c in self.cels.values_mut() {
+            if let CelContent::Image(img) = &mut c.content {
+                let (iw, ih) = (img.width as i32, img.height as i32);
+                (c.x, c.y) = match q {
+                    1 => (h - c.y - ih, c.x),
+                    2 => (w - c.x - iw, h - c.y - ih),
+                    _ => (c.y, w - c.x - iw),
+                };
+                *img = Arc::new(rotate_image(img, q));
+            }
+        }
+        if q % 2 == 1 {
+            std::mem::swap(&mut self.width, &mut self.height);
         }
     }
 
@@ -599,6 +743,32 @@ pub(crate) fn scale_image(img: &Image, w: u32, h: u32) -> Image {
     Image {
         width: w,
         height: h,
+        mode: img.mode,
+        data,
+    }
+}
+
+/// Rotates an image clockwise by `q` quarter turns.
+pub(crate) fn rotate_image(img: &Image, q: u32) -> Image {
+    let bpp = img.mode.bytes_per_pixel();
+    let (w, h) = (img.width, img.height);
+    let (nw, nh) = if q % 2 == 1 { (h, w) } else { (w, h) };
+    let mut data = Vec::with_capacity(img.data.len());
+    for y in 0..nh {
+        for x in 0..nw {
+            let (sx, sy) = match q % 4 {
+                1 => (y, h - 1 - x),
+                2 => (w - 1 - x, h - 1 - y),
+                3 => (w - 1 - y, x),
+                _ => (x, y),
+            };
+            let i = (sy as usize * w as usize + sx as usize) * bpp;
+            data.extend_from_slice(&img.data[i..i + bpp]);
+        }
+    }
+    Image {
+        width: nw,
+        height: nh,
         mode: img.mode,
         data,
     }

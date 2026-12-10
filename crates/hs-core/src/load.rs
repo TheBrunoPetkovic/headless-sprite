@@ -54,7 +54,9 @@ impl Sprite {
         let layers = file
             .layers()
             .iter()
-            .map(|l| Layer {
+            .enumerate()
+            .map(|(i, l)| Layer {
+                id: i as u32 + 1,
                 name: l.name.clone(),
                 kind: match l.kind {
                     ase::LayerKind::Group => LayerKind::Group,

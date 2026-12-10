@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::sync::Arc;
 
 use hs_core::{AniDir, BlendMode, CelContent, ColorMode, Dither, Image, LayerKind, Rgba, Sprite};
 use hs_export::{
@@ -323,6 +322,16 @@ pub struct ExportParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct RunLuaParams {
+    /// Sprite id to run on (it becomes `app.activeSprite`). Omit to start without a sprite.
+    pub sprite: Option<String>,
+    /// Lua source using Aseprite's scripting API (subset; see docs/lua.md).
+    pub code: String,
+    /// Values for `app.params`.
+    pub params: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct DiffParams {
     /// Sprite id.
     pub sprite: String,
@@ -336,11 +345,16 @@ pub struct DiffParams {
 // Engine
 // ---------------------------------------------------------------------------------------------
 
+/// Runs `aseprite -b`-style arguments (the CLI), for scripts that export.
+pub type CliRunner = std::sync::Arc<dyn Fn(&[String]) -> Result<(), String> + Send + Sync>;
+
 /// Open documents of one session.
 #[derive(Default)]
 pub struct Engine {
     docs: HashMap<String, Doc>,
     next_id: u64,
+    /// Used by `run_lua` for exports; set by the CLI.
+    pub cli: Option<CliRunner>,
 }
 
 struct Doc {
@@ -1222,6 +1236,47 @@ impl Engine {
         Ok(json!({ "issues": issues, "colorsUsed": colors }))
     }
 
+    /// Runs a Lua script on a sprite and keeps its changes.
+    pub fn run_lua(&mut self, p: RunLuaParams) -> EngineResult {
+        let sprites = match &p.sprite {
+            Some(id) => {
+                let d = self.doc(id)?;
+                vec![hs_script::OpenSprite {
+                    sprite: d.sprite.clone(),
+                    filename: d.path.clone().unwrap_or_else(|| format!("{id}.aseprite")),
+                }]
+            }
+            None => Vec::new(),
+        };
+        let out = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+        let sink = out.clone();
+        let cli = self.cli.clone();
+        let opts = hs_script::ScriptOptions {
+            params: p.params.unwrap_or_default(),
+            cli: cli
+                .map(|c| std::rc::Rc::new(move |args: &[String]| c(args)) as hs_script::CliHook),
+            out: Box::new(move |s| {
+                let mut o = sink.borrow_mut();
+                if o.len() < 1 << 20 {
+                    o.push_str(s);
+                }
+            }),
+        };
+        let result = hs_script::run(&p.code, "run_lua", opts, sprites);
+        let printed = out.borrow().clone();
+        match result {
+            Ok(sprites) => {
+                if let (Some(id), Some(s)) = (&p.sprite, sprites.into_iter().next())
+                    && let Some(d) = self.docs.get_mut(id)
+                {
+                    d.sprite = s.sprite;
+                }
+                Ok(json!({ "output": printed }))
+            }
+            Err(e) => Err(format!("{e}\n--- output ---\n{printed}")),
+        }
+    }
+
     /// Pixel differences between two sprites (or a sprite and a PNG).
     pub fn diff(&self, p: DiffParams) -> EngineResult {
         let a = &self.doc(&p.sprite)?.sprite;
@@ -1426,33 +1481,7 @@ fn draw(
 ) -> EngineResult<()> {
     let frame = check_frame(s, Some(frame))?;
     let layer = draw_layer(s, layer)?;
-    let source = s
-        .cel(layer, frame)
-        .and_then(|c| c.linked_from)
-        .unwrap_or(frame);
-    let group: Vec<usize> = s
-        .cels
-        .iter()
-        .filter(|((l, fr), c)| *l == layer && (*fr == source || c.linked_from == Some(source)))
-        .map(|((_, fr), _)| *fr)
-        .collect();
-    let img = s.canvas_cel_mut(layer, source).map_err(err)?;
-    f(img);
-    let content = s.cels[&(layer, source)].content.clone();
-    for fr in group {
-        if fr != source
-            && let Some(c) = s.cels.get_mut(&(layer, fr))
-        {
-            c.content = match &content {
-                CelContent::Image(i) => CelContent::Image(Arc::clone(i)),
-                other => other.clone(),
-            };
-            c.x = 0;
-            c.y = 0;
-            c.linked_from = Some(source);
-        }
-    }
-    Ok(())
+    s.edit_canvas(layer, frame, f).map_err(err)
 }
 
 fn extension(path: &str) -> String {

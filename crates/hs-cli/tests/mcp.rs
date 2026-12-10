@@ -13,8 +13,13 @@ struct Client {
 
 impl Client {
     fn start() -> Self {
+        Self::start_with(&[])
+    }
+
+    fn start_with(extra: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_hsprite"))
             .arg("mcp")
+            .args(extra)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -143,4 +148,68 @@ fn mcp_session() {
     assert_eq!(r["isError"], true);
     let r = c.call("sprite_info", json!({ "sprite": id }));
     assert_eq!(text(&r)["width"], 8);
+}
+
+fn initialize(c: &mut Client) {
+    c.request(
+        "initialize",
+        json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "test", "version": "0" }
+        }),
+    );
+    c.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+}
+
+fn tool_names(c: &mut Client) -> Vec<String> {
+    let tools = c.request("tools/list", json!({}));
+    tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn run_lua_only_with_allow_scripts() {
+    let mut c = Client::start();
+    initialize(&mut c);
+    assert!(!tool_names(&mut c).contains(&"run_lua".to_string()));
+    let r = c.call("run_lua", json!({ "code": "print(1)" }));
+    assert!(r.is_null() || r["isError"] == true, "{r}");
+
+    let dir = std::env::temp_dir().join(format!("hs-mcp-lua-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut c = Client::start_with(&["--allow-scripts"]);
+    initialize(&mut c);
+    assert!(tool_names(&mut c).contains(&"run_lua".to_string()));
+    let id = text(&c.call("sprite_new", json!({ "width": 4, "height": 4 })))["sprite"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let sheet = dir.join("s.png").to_string_lossy().replace('\\', "/");
+    let code = format!(
+        r#"
+local spr = app.activeSprite
+app.useTool{{ tool="filled_rectangle", color=Color(255, 0, 0), points={{Point(0,0), Point(3,3)}} }}
+spr:newFrame()
+app.command.ExportSpriteSheet{{ ui=false, textureFilename="{sheet}" }}
+print("frames", #spr.frames)
+"#
+    );
+    let r = c.call("run_lua", json!({ "sprite": id, "code": code }));
+    assert_ne!(r["isError"], true, "{r}");
+    assert_eq!(text(&r)["output"], "frames\t2\n");
+    assert!(dir.join("s.png").exists());
+    // The script's changes are kept in the session.
+    let info = text(&c.call("sprite_info", json!({ "sprite": id })));
+    assert_eq!(info["frames"].as_array().unwrap().len(), 2);
+    let map = text(&c.call("get_pixel_map", json!({ "sprite": id, "frame": 1 })));
+    assert_eq!(map["rows"][0], "AAAA");
+    // Errors are tool errors.
+    let r = c.call("run_lua", json!({ "code": "error('nope')" }));
+    assert_eq!(r["isError"], true);
 }

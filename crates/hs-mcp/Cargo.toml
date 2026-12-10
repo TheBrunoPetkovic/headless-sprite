@@ -13,6 +13,7 @@ hs-core.workspace = true
 hs-render.workspace = true
 hs-export.workspace = true
 hs-draw.workspace = true
+hs-script.workspace = true
 serde_json.workspace = true
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
