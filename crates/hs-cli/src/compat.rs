@@ -258,10 +258,10 @@ fn save_png(st: &State, doc: &Doc, out: &Path) -> CliResult {
             {
                 continue;
             }
-            if let Some(only) = &base.only_layers {
-                if !only.iter().any(|&o| sprite.is_ancestor_or_self(o, i)) {
-                    continue;
-                }
+            if let Some(only) = &base.only_layers
+                && !only.iter().any(|&o| sprite.is_ancestor_or_self(o, i))
+            {
+                continue;
             }
             let mut opts = base.clone();
             opts.only_layers = Some(vec![i]);
