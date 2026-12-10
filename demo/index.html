@@ -73,9 +73,10 @@
   .btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #b86f00; }
   .btn-ghost { color: var(--chalk); border-color: var(--sky-line); background: transparent; }
   .btn-ghost:hover { border-color: var(--mist); }
-  .install { display: inline-flex; align-items: center; gap: 12px; font: 15px var(--mono);
-    background: var(--sky-deep); padding: 10px 14px; border-radius: 6px; color: var(--mist); }
-  .install span { color: var(--chalk); }
+  .install { display: flex; align-items: center; gap: 12px; font: 14px var(--mono); max-width: 100%;
+    background: var(--sky-deep); padding: 10px 10px 10px 14px; border-radius: 6px; color: var(--mist); }
+  .install span { color: var(--chalk); white-space: nowrap; overflow-x: auto; scrollbar-width: none; flex: 1; }
+  .install span::-webkit-scrollbar { display: none; }
   .install button { font: 600 13px var(--sans); background: var(--sky-line); color: var(--chalk);
     border: 0; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
 
@@ -96,7 +97,8 @@
   .stack .layer-tag small { display: block; font-weight: 400; color: var(--mist); font-size: 13px; }
   .scene.exploded .stack { transform: rotateX(58deg) rotateZ(-38deg) scale(0.74) translateY(-8%); }
   .scene.exploded .composite { opacity: 0; }
-  .scene.exploded .layer { opacity: 1; outline: 2px solid rgba(244,241,255,0.35); }
+  .scene.exploded .layer { opacity: 1; outline: 2px solid rgba(244,241,255,0.35);
+    background: rgba(29, 32, 105, 0.5); }
   .scene.exploded .layer-plane .layer-tag { opacity: 1; }
   .layer-plane { position: absolute; inset: 0; transform-style: preserve-3d;
     transition: transform 700ms cubic-bezier(.2,.8,.2,1); }
@@ -374,7 +376,7 @@ hs.run([<span class="s">"-b"</span>, <span class="s">"hero.aseprite"</span>, <sp
         </ul>
       </div>
       <ul class="facts">
-        <li><b>Pixel-identical where tested</b><span>Renders and sprite sheets match real Aseprite output on its own test files, compared pixel by pixel and JSON field by field.</span></li>
+        <li><b>Pixel-identical where tested</b><span>Renders and sprite sheets match real Aseprite output on its own test files, compared pixel by pixel and JSON field by field. Blend modes and tilemap flips are still waiting for that comparison.</span></li>
         <li><b>All color modes, groups, tilemaps</b><span>RGB, grayscale and indexed; nested groups, 19 blend modes, z-index, linked cels, slices, user data.</span></li>
         <li><b>Hard to break</b><span>Damaged or hostile files are rejected cleanly. Every test run fuzzes thousands of corrupted sprites.</span></li>
         <li><b>Clean-room, MIT or Apache-2.0</b><span>Written from Aseprite's public file-format spec and docs, never its source code.</span></li>
